@@ -1,2 +1,40 @@
-# jiya-app
-Jiya's only
+# Jiya: version 1 (Home screen)
+
+## 1. Firebase (live content)
+1. console.firebase.google.com > create a project > add a **Web** app.
+2. Copy the config values into `src/config.js`.
+3. Authentication > Sign-in method > enable **Anonymous**.
+4. Firestore Database > create (production mode). Paste `firestore.rules` into the Rules tab and publish.
+
+## 2. Build the APK
+    npm install
+    npx eas-cli@latest login
+    npx eas-cli@latest init
+    npx eas-cli@latest update:configure
+    npx eas-cli@latest build -p android --profile preview
+Download the APK from the link shown and install it on both phones.
+Keep the same Expo account so later APKs are signed with the same key.
+
+## 3. Allow only your two phones
+Open the app on each phone, then long-press the title to see its ID
+(also listed under Authentication > Users). Put both IDs into the rules and publish.
+Close and reopen the app. Until then it shows the built-in quotes.
+Reinstalling or clearing app data creates a new ID: update the rules.
+
+## 4. Update content live (Firebase console > Firestore)
+| Where | Field | Effect |
+|---|---|---|
+| collection `quotes`, one document per quote | `text` (string) | daily quote rotates through these |
+| document `settings/main` | `todayNote` (string) | overrides today's quote; delete it to go back |
+| document `settings/main` | `startYear` (number) | shows the "days together" counter |
+
+## 5. Update the app's code without a new APK
+    npx eas-cli@latest update --channel preview --environment preview --message "tweak"
+Close and reopen the app twice to receive it. Adding native features
+(maps, location, notifications) needs a new APK.
+
+## Alternative to step 2: build on GitHub
+Push this folder to a private GitHub repository (branch `main`). Under **Actions > Build APK**,
+open the finished run and download `jiya-apk`. It is signed with the React Native template's
+debug key, which suits personal installs. An APK built this way does not receive
+`eas update`, and cannot be installed over an EAS-built one (uninstall first).

@@ -1,0 +1,12 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Replace with the two phone IDs (Firebase console > Authentication > Users).
+    function ourPhones() {
+      return request.auth != null && request.auth.uid in ['SAMI_PHONE_ID', 'JIYA_PHONE_ID'];
+    }
+    // The app only reads. You edit content in the Firebase console.
+    match /quotes/{id}   { allow read: if ourPhones(); }
+    match /settings/{id} { allow read: if ourPhones(); }
+  }
+}
