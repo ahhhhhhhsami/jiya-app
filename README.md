@@ -38,3 +38,10 @@ Push this folder to a private GitHub repository (branch `main`). Under **Actions
 open the finished run and download `jiya-apk`. It is signed with the React Native template's
 debug key, which suits personal installs. An APK built this way does not receive
 `eas update`, and cannot be installed over an EAS-built one (uninstall first).
+
+## iPhone / web version
+Build command: `npm run build:web`  Output folder: `dist`
+Host it free on Cloudflare Pages (works with private repos): Workers & Pages > Create > Pages >
+Connect to Git > pick this repo > build command `npm run build:web`, output directory `dist`.
+Then on the iPhone: open the link in **Safari** > Share > **Add to Home Screen**.
+(GitHub Pages is not an option: private repos need a paid GitHub plan.)

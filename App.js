@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { couple, fallbackQuotes } from './src/config';
@@ -35,7 +35,11 @@ export default function App() {
       <SafeAreaView style={s.screen}>
         <ScrollView contentContainerStyle={s.content}>
           {/* Long-press the title to see this phone's ID for the database rules */}
-          <Pressable onLongPress={() => Alert.alert('Phone ID', uid ?? 'Firebase not connected yet')}>
+          <Pressable onLongPress={() => {
+            const msg = uid ?? 'Firebase not connected yet';
+            if (Platform.OS === 'web') window.alert('Phone ID: ' + msg);
+            else Alert.alert('Phone ID', msg);
+          }}>
             <Text style={s.title}>
               {couple.me} <Text style={s.heart}>♥</Text> {couple.her}
             </Text>
