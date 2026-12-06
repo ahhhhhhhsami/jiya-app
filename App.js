@@ -25,7 +25,7 @@ export default function App() {
   const now = useNow();
   const { quotes, settings, uid } = useContent();
 
-  const quote = settings.todayNote || quoteOfTheDay(quotes.length ? quotes : fallbackQuotes, now);
+  const quote = settings.todayNote || quoteOfTheDay([...fallbackQuotes, ...quotes], now);
   const together = daysTogether(couple.anniversary, Number(settings.startYear) || couple.startYear, now);
   const left = daysToAnniversary(couple.anniversary, now);
 
