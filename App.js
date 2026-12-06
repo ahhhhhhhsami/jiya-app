@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { couple, fallbackQuotes } from './src/config';
 import { daysTogether, daysToAnniversary, quoteOfTheDay } from './src/dates';
 import { useContent } from './src/useContent';
@@ -52,7 +53,25 @@ export default function App() {
   const upd = useUpdate();
   const { quotes, settings, uid } = useContent();
 
-  const quote = settings.todayNote || quoteOfTheDay([...fallbackQuotes, ...quotes], now);
+  const list = [...fallbackQuotes, ...quotes];
+  const dayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+  const baseQuote = quoteOfTheDay(list, now);
+
+  // One extra quote per day: remembered on this phone so it stays until tomorrow.
+  const [extra, setExtra] = useState(null); // { day, text }
+  useEffect(() => {
+    AsyncStorage.getItem('extra-quote-v1').then((v) => v && setExtra(JSON.parse(v))).catch(() => {});
+  }, []);
+  const usedToday = extra?.day === dayKey;
+  const another = () => {
+    const options = list.filter((q) => q !== baseQuote);
+    if (!options.length) return;
+    const next = { day: dayKey, text: options[Math.floor(Math.random() * options.length)] };
+    setExtra(next);
+    AsyncStorage.setItem('extra-quote-v1', JSON.stringify(next)).catch(() => {});
+  };
+
+  const quote = settings.todayNote || (usedToday ? extra.text : baseQuote);
   const together = daysTogether(couple.anniversary, Number(settings.startYear) || couple.startYear, now);
   const left = daysToAnniversary(couple.anniversary, now);
 
@@ -76,6 +95,14 @@ export default function App() {
           <View style={s.card}>
             <Text style={s.label}>{settings.todayNote ? 'A note for you' : "Today's words for you"}</Text>
             <Text style={s.quote}>“{quote}”</Text>
+            {!settings.todayNote &&
+              (usedToday ? (
+                <Text style={s.hint}>Come back tomorrow for a new one ♥</Text>
+              ) : (
+                <Pressable style={s.ghost} onPress={another}>
+                  <Text style={s.ghostText}>Another one ♥</Text>
+                </Pressable>
+              ))}
           </View>
 
           {together !== null && (
@@ -147,5 +174,8 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   button: { backgroundColor: gold, borderRadius: 999, paddingVertical: 14, paddingHorizontal: 36, alignSelf: 'stretch', alignItems: 'center' },
   buttonText: { color: '#000', fontSize: 16, fontWeight: '600' },
+  ghost: { borderColor: gold, borderWidth: 1, borderRadius: 999, paddingVertical: 10, paddingHorizontal: 26, marginTop: 6 },
+  ghostText: { color: gold, fontSize: 15, letterSpacing: 0.5 },
+  hint: { color: '#6f6f6f', fontSize: 13, marginTop: 6 },
   later: { color: '#8a8a8a', fontSize: 14, padding: 6 },
 });
