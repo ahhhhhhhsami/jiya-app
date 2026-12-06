@@ -1,9 +1,9 @@
-// Paste your Firebase web config here (Firebase console > Project settings > Your apps > Web).
+// Firebase web config (public by design; access is controlled by the Firestore rules).
 export const firebaseConfig = {
-  apiKey: 'PASTE_API_KEY',
-  authDomain: 'PASTE_PROJECT.firebaseapp.com',
-  projectId: 'PASTE_PROJECT_ID',
-  appId: 'PASTE_APP_ID',
+  apiKey: 'AIzaSyBA0__7ActqZgllMWl3rrXaZPeRDKQlvFk',
+  authDomain: 'jiya-app-ba523.firebaseapp.com',
+  projectId: 'jiya-app-ba523',
+  appId: '1:730344000073:web:c54284da97f5e93e3d0d98',
 };
 
 export const couple = {
