@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -19,3 +21,9 @@ jobs:
       - run: cp android/app/build/outputs/apk/release/app-release.apk jiya.apk
       - uses: actions/upload-artifact@v4
         with: { name: jiya-apk, path: jiya.apk }
+      - name: Publish APK to the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest jiya.apk --title "Jiya APK (latest)" --notes "Built from commit ${GITHUB_SHA::7}"
