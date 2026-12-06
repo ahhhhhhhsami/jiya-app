@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Alert, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { couple, fallbackQuotes } from './src/config';
 import { daysTogether, daysToAnniversary, quoteOfTheDay } from './src/dates';
 import { useContent } from './src/useContent';
+import { checkForUpdate, downloadAndInstall } from './src/updater';
 
 // Re-render when the app is reopened or the day changes.
 function useNow() {
@@ -21,8 +22,34 @@ function useNow() {
   return now;
 }
 
+// Checks for a newer APK when the app opens and whenever it comes back to the front.
+function useUpdate() {
+  const [update, setUpdate] = useState(null);
+  const [later, setLater] = useState(false);
+  const [state, setState] = useState('idle'); // idle | downloading | error
+
+  useEffect(() => {
+    const check = () => checkForUpdate().then((u) => u && setUpdate(u));
+    check();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && check());
+    return () => sub.remove();
+  }, []);
+
+  const install = async () => {
+    setState('downloading');
+    try {
+      await downloadAndInstall();
+      setState('idle');
+    } catch {
+      setState('error');
+    }
+  };
+  return { visible: !!update && !later, state, install, dismiss: () => setLater(true) };
+}
+
 export default function App() {
   const now = useNow();
+  const upd = useUpdate();
   const { quotes, settings, uid } = useContent();
 
   const quote = settings.todayNote || quoteOfTheDay([...fallbackQuotes, ...quotes], now);
@@ -69,6 +96,34 @@ export default function App() {
             )}
           </View>
         </ScrollView>
+
+        <Modal visible={upd.visible} transparent animationType="fade" onRequestClose={upd.dismiss}>
+          <View style={s.overlay}>
+            <View style={s.dialog}>
+              <Text style={s.dialogTitle}>New version available</Text>
+              <Text style={s.dialogText}>
+                {upd.state === 'error'
+                  ? "Couldn't download the update. Please check your internet and try again."
+                  : 'A new version of our app is ready, with fresh things for you.'}
+              </Text>
+              {upd.state === 'downloading' ? (
+                <View style={s.row}>
+                  <ActivityIndicator color={gold} />
+                  <Text style={s.dialogText}>Downloading…</Text>
+                </View>
+              ) : (
+                <>
+                  <Pressable style={s.button} onPress={upd.install}>
+                    <Text style={s.buttonText}>{upd.state === 'error' ? 'Try again' : 'Update now'}</Text>
+                  </Pressable>
+                  <Pressable onPress={upd.dismiss}>
+                    <Text style={s.later}>Later</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
+          </View>
+        </Modal>
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -85,4 +140,12 @@ const s = StyleSheet.create({
   label: { color: '#9a9a9a', fontSize: 13, textAlign: 'center', letterSpacing: 1 },
   quote: { color: '#fff', fontSize: 23, lineHeight: 34, fontFamily: 'serif', textAlign: 'center' },
   number: { color: gold, fontSize: 56, fontFamily: 'serif' },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', padding: 28 },
+  dialog: { backgroundColor: '#0f0f0f', borderColor: '#2f2f2f', borderWidth: 1, borderRadius: 24, padding: 26, gap: 16, alignItems: 'center' },
+  dialogTitle: { color: '#fff', fontSize: 22, fontFamily: 'serif', textAlign: 'center' },
+  dialogText: { color: '#b5b5b5', fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  button: { backgroundColor: gold, borderRadius: 999, paddingVertical: 14, paddingHorizontal: 36, alignSelf: 'stretch', alignItems: 'center' },
+  buttonText: { color: '#000', fontSize: 16, fontWeight: '600' },
+  later: { color: '#8a8a8a', fontSize: 14, padding: 6 },
 });

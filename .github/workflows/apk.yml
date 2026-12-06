@@ -15,10 +15,16 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - run: npm ci
+      - name: Set version number (increases with every build)
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('app.json'));j.expo.android.versionCode=Number(process.env.RUN_NUMBER);fs.writeFileSync('app.json',JSON.stringify(j,null,2))"
       - run: npx expo prebuild -p android --no-install
       - run: ./gradlew assembleRelease --no-daemon
         working-directory: android
       - run: cp android/app/build/outputs/apk/release/app-release.apk jiya.apk
+      - name: Write version file
+        run: echo "{\"versionCode\":${{ github.run_number }}}" > version.json && cat version.json
       - uses: actions/upload-artifact@v4
         with: { name: jiya-apk, path: jiya.apk }
       - name: Publish APK to the Releases page
@@ -26,4 +32,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest jiya.apk --title "Jiya APK (latest)" --notes "Built from commit ${GITHUB_SHA::7}"
+          gh release create latest jiya.apk version.json --title "Jiya APK (latest)" --notes "Built from commit ${GITHUB_SHA::7}"

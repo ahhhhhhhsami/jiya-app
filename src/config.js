@@ -48,3 +48,6 @@ export const fallbackQuotes = [
   "If I could ask for one thing tonight, it wouldn't be the stars. It would be you, closer.",
   "Love me slowly, tease me often, and I'll spend a lifetime being very, very easily distracted.",
 ];
+
+// In-app update prompt (Android APK only). The repo must be public so the phone can download the APK.
+export const updates = { repo: 'ahhhhhhhsami/jiya-app' };
