@@ -7,6 +7,7 @@ import { couple, fallbackQuotes } from './src/config';
 import { daysTogether, daysToAnniversary, quoteOfTheDay } from './src/dates';
 import { useContent } from './src/useContent';
 import { checkForUpdate, downloadAndInstall } from './src/updater';
+import MemoriesScreen from './src/MemoriesScreen';
 
 // Re-render when the app is reopened or the day changes.
 function useNow() {
@@ -51,6 +52,7 @@ function useUpdate() {
 export default function App() {
   const now = useNow();
   const upd = useUpdate();
+  const [tab, setTab] = useState('home');
   const { quotes, settings, uid } = useContent();
 
   const list = [...fallbackQuotes, ...quotes];
@@ -79,6 +81,9 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="light" />
       <SafeAreaView style={s.screen}>
+        {tab === 'memories' ? (
+          <MemoriesScreen />
+        ) : (
         <ScrollView contentContainerStyle={s.content}>
           {/* Long-press the title to see this phone's ID for the database rules */}
           <Pressable onLongPress={() => {
@@ -123,6 +128,15 @@ export default function App() {
             )}
           </View>
         </ScrollView>
+        )}
+
+        <View style={s.tabs}>
+          {[['home', 'Home'], ['memories', 'Memories']].map(([k, label]) => (
+            <Pressable key={k} style={s.tab} onPress={() => setTab(k)}>
+              <Text style={[s.tabText, tab === k && s.tabOn]}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
 
         <Modal visible={upd.visible} transparent animationType="fade" onRequestClose={upd.dismiss}>
           <View style={s.overlay}>
@@ -167,6 +181,10 @@ const s = StyleSheet.create({
   label: { color: '#9a9a9a', fontSize: 13, textAlign: 'center', letterSpacing: 1 },
   quote: { color: '#fff', fontSize: 23, lineHeight: 34, fontFamily: 'serif', textAlign: 'center' },
   number: { color: gold, fontSize: 56, fontFamily: 'serif' },
+  tabs: { flexDirection: 'row', borderTopColor: '#1c1c1c', borderTopWidth: 1, backgroundColor: '#000' },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: 14 },
+  tabText: { color: '#6f6f6f', fontSize: 14, letterSpacing: 1 },
+  tabOn: { color: gold },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', padding: 28 },
   dialog: { backgroundColor: '#0f0f0f', borderColor: '#2f2f2f', borderWidth: 1, borderRadius: 24, padding: 26, gap: 16, alignItems: 'center' },
   dialogTitle: { color: '#fff', fontSize: 22, fontFamily: 'serif', textAlign: 'center' },

@@ -45,3 +45,10 @@ Host it free on Cloudflare Pages (works with private repos): Workers & Pages > C
 Connect to Git > pick this repo > build command `npm run build:web`, output directory `dist`.
 Then on the iPhone: open the link in **Safari** > Share > **Add to Home Screen**.
 (GitHub Pages is not an option: private repos need a paid GitHub plan.)
+
+## Photo timeline (Memories tab)
+Photos are stored compressed inside Firestore (no billing plan needed). Both phones can add and delete.
+1. Firestore > Rules: paste `firestore.rules`, replace `CHANGE-THIS-SECRET-WORD` with your own
+   lowercase word or phrase (3+ words is safest), and Publish.
+2. On each phone: Memories tab > type the same secret word once.
+Limit: the newest 100 photos are shown.

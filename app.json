@@ -26,6 +26,16 @@
       "shortName": "Jiya",
       "backgroundColor": "#000000",
       "themeColor": "#000000"
-    }
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose photos for our memories.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
+    ]
   }
 }

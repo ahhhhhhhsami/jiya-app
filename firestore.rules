@@ -1,12 +1,38 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Replace with the two phone IDs (Firebase console > Authentication > Users).
-    function ourPhones() {
-      return request.auth != null && request.auth.uid in ['SAMI_PHONE_ID', 'JIYA_PHONE_ID'];
+
+    // A phone counts as "one of us" once it has joined by typing the secret word.
+    function isMember() {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/members/$(request.auth.uid));
     }
-    // The app only reads. You edit content in the Firebase console.
-    match /quotes/{id}   { allow read: if ourPhones(); }
-    match /settings/{id} { allow read: if ourPhones(); }
+
+    // Quotes and notes: anyone can read, nobody can write from the app.
+    match /quotes/{id}   { allow read: if true; allow write: if false; }
+    match /settings/{id} { allow read: if true; allow write: if false; }
+
+    // Joining: the word below is checked here and never appears in the app.
+    match /members/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['code'])
+        && request.resource.data.code == 'CHANGE-THIS-SECRET-WORD';
+    }
+
+    // Photo timeline (small preview + full copy kept separately).
+    match /photos/{id} {
+      allow read, delete: if isMember();
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['thumb', 'w', 'h', 'caption', 'takenOn', 'createdAt'])
+        && request.resource.data.thumb.size() < 400000
+        && request.resource.data.caption.size() <= 300;
+    }
+    match /photoFull/{id} {
+      allow read, delete: if isMember();
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['data'])
+        && request.resource.data.data.size() < 900000;
+    }
   }
 }
