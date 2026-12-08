@@ -62,3 +62,8 @@ Limits: 200 photos per album are shown; photos are shrunk to about 1280 px (orig
 3. Put both in `src/config.js` (`cloudinary`), commit, and the apps rebuild.
 Free plan limit: 100 MB per video. Deleting a video in the app removes it from the album; the file stays in
 Cloudinary until you delete it there (Media Library).
+
+## Letters and the heart
+"Open when…" letters live in the `letters` collection; the "Thinking of you" heart is one document per person in `pings`.
+Both need the `letters` and `pings` blocks from `firestore.rules` published. Each phone asks "Who is this phone?" once.
+The heart shows live when the other phone has the app open (and the next time it opens). Real push needs FCM — not set up.

@@ -39,22 +39,26 @@ function useBack(handler) {
   }, [handler]);
 }
 
-export default function MemoriesScreen({ member }) {
+export function Gate({ member, what = 'Memories', children }) {
   const { status, error, unlock } = member;
   if (status === 'checking') return <View style={s.center}><ActivityIndicator color={C.gold} /></View>;
   if (status === 'offline') {
     return (
       <View style={s.center}>
-        <Text style={s.title}>Memories aren't ready yet</Text>
+        <Text style={s.title}>{what} aren't ready yet</Text>
         <Text style={s.muted}>Check the internet, or that the database rules are published.{error ? `\n(${error})` : ''}</Text>
       </View>
     );
   }
-  if (status === 'locked') return <Lock unlock={unlock} />;
-  return <Albums />;
+  if (status === 'locked') return <Lock unlock={unlock} what={what} />;
+  return children;
 }
 
-function Lock({ unlock }) {
+export default function MemoriesScreen({ member }) {
+  return <Gate member={member}><Albums /></Gate>;
+}
+
+function Lock({ unlock, what }) {
   const [word, setWord] = useState('');
   const [busy, setBusy] = useState(false);
   const [wrong, setWrong] = useState(false);
@@ -66,7 +70,7 @@ function Lock({ unlock }) {
   };
   return (
     <View style={s.center}>
-      <Text style={s.title}>Our memories</Text>
+      <Text style={s.title}>{what === 'Memories' ? 'Our memories' : 'Our words'}</Text>
       <Text style={s.muted}>Type our secret word to open them.</Text>
       <TextInput
         style={s.input}

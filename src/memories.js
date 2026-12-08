@@ -7,14 +7,16 @@ import { db, isConfigured, silentSignIn } from './firebase';
 import { VIDEO_PLACEHOLDER, playUrl, posterUrl, uploadVideo } from './video';
 
 // EXPO_PUBLIC_MOCK=1 builds a version with an in-memory fake database, used only for testing the screens.
-const MOCK = process.env.EXPO_PUBLIC_MOCK === '1';
+export const MOCK = process.env.EXPO_PUBLIC_MOCK === '1';
 const normalize = (w) => w.trim().toLowerCase();
 
 // ---------- in-memory fake (testing only) ----------
-const fake = { member: false, albums: [], photos: [], full: {}, bg: null };
+export const fake = { member: false, albums: [], photos: [], full: {}, bg: null, letters: [], pings: {} };
 if (MOCK && typeof window !== 'undefined') window.__fake = fake; // lets the test script seed data
-const subs = { albums: new Set(), photos: new Set(), bg: new Set() };
-const ping = (k) => subs[k].forEach((f) => f());
+export const subs = { albums: new Set(), photos: new Set(), bg: new Set(), letters: new Set(), pings: new Set() };
+export const emit = (k) => subs[k].forEach((f) => f());
+const ping = emit;
+if (MOCK && typeof window !== 'undefined') window.__emit = emit;
 
 const created = (x) => x.createdAt?.seconds ?? 0;
 const byDate = (a, b) => (a.date || '').localeCompare(b.date || '') || created(a) - created(b);

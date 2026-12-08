@@ -8,6 +8,9 @@ import { daysTogether, daysToAnniversary, quoteOfTheDay } from './src/dates';
 import { useContent } from './src/useContent';
 import { checkForUpdate, downloadAndInstall } from './src/updater';
 import MemoriesScreen from './src/MemoriesScreen';
+import LettersScreen from './src/LettersScreen';
+import { otherOf, sendPing, useIncomingPing, useMe } from './src/social';
+import { timeAgo } from './src/fmt';
 import { setBackground, useBackground, useMembership } from './src/memories';
 import { pickBackground } from './src/pickPhoto';
 import { C } from './src/theme';
@@ -59,6 +62,16 @@ export default function App() {
   const member = useMembership();
   const unlocked = member.status === 'unlocked';
   const bg = useBackground(unlocked);
+  const { me, choose } = useMe();
+  const { ping, dismiss } = useIncomingPing(unlocked, me);
+  const [sent, setSent] = useState(0);
+  const sendHeart = async () => {
+    if (!me || sent) return;
+    setSent(Date.now());
+    setTimeout(() => setSent(0), 10000);
+    try { await sendPing(me); } catch { setSent(0); }
+  };
+  const justSent = sent > 0;
   const [bgBusy, setBgBusy] = useState(false);
   const changeBackground = async () => {
     setBgBusy(true);
@@ -103,8 +116,16 @@ export default function App() {
         {bg ? <Image source={{ uri: bg }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
         <View style={[StyleSheet.absoluteFill, { backgroundColor: bg ? 'rgba(8,3,10,0.64)' : 'transparent' }]} />
       <SafeAreaView style={s.screen}>
+        {unlocked && ping && (
+          <Pressable style={s.banner} onPress={dismiss}>
+            <Text style={s.bannerText}>💗 {ping.from} was thinking of you · {timeAgo(ping.at)}</Text>
+            <Text style={s.bannerSub}>tap to dismiss</Text>
+          </Pressable>
+        )}
         {tab === 'memories' ? (
           <MemoriesScreen member={member} />
+        ) : tab === 'letters' ? (
+          <LettersScreen member={member} me={me} />
         ) : (
         <ScrollView contentContainerStyle={s.content}>
           {/* Long-press the title to see this phone's ID for the database rules */}
@@ -150,6 +171,12 @@ export default function App() {
             )}
           </View>
 
+          {unlocked && me ? (
+            <Pressable style={s.heartBtn} onPress={sendHeart}>
+              <Text style={s.heartBtnText}>{justSent ? 'Sent ♥' : `Thinking of ${otherOf(me)} ♥`}</Text>
+            </Pressable>
+          ) : null}
+
           {unlocked ? (
             <Pressable onPress={changeBackground} disabled={bgBusy} style={s.bgLink}>
               <Text style={s.bgLinkText}>{bgBusy ? 'Saving background…' : bg ? 'Change background' : 'Set a background photo'}</Text>
@@ -157,16 +184,30 @@ export default function App() {
           ) : member.status === 'locked' ? (
             <Text style={s.bgLinkText}>Open Memories once to unlock our photos ♥</Text>
           ) : null}
+          {unlocked && me ? (
+            <Pressable onPress={() => choose(null)} style={s.bgLink}><Text style={s.bgLinkText}>This phone: {me} (change)</Text></Pressable>
+          ) : null}
         </ScrollView>
         )}
 
         <View style={s.tabs}>
-          {[['home', 'Home'], ['memories', 'Memories']].map(([k, label]) => (
+          {[['home', 'Home'], ['memories', 'Memories'], ['letters', 'Letters']].map(([k, label]) => (
             <Pressable key={k} style={s.tab} onPress={() => setTab(k)}>
               <Text style={[s.tabText, tab === k && s.tabOn]}>{label}</Text>
             </Pressable>
           ))}
         </View>
+
+        <Modal visible={unlocked && me === null} transparent animationType="fade">
+          <View style={s.overlay}>
+            <View style={s.dialog}>
+              <Text style={s.dialogTitle}>Who is this phone?</Text>
+              {[couple.me, couple.her].map((n) => (
+                <Pressable key={n} style={s.button} onPress={() => choose(n)}><Text style={s.buttonText}>{n}</Text></Pressable>
+              ))}
+            </View>
+          </View>
+        </Modal>
 
         <Modal visible={upd.visible} transparent animationType="fade" onRequestClose={upd.dismiss}>
           <View style={s.overlay}>
@@ -218,6 +259,11 @@ const s = StyleSheet.create({
   hint: { color: C.dim, fontSize: 13, marginTop: 6 },
   bgLink: { alignSelf: 'center', padding: 8 },
   bgLinkText: { color: C.dim, fontSize: 13, textAlign: 'center', letterSpacing: 0.5 },
+  banner: { backgroundColor: C.wine, borderColor: C.rose, borderWidth: 1, margin: 12, borderRadius: 16, padding: 14, alignItems: 'center' },
+  bannerText: { color: '#fff', fontSize: 16 },
+  bannerSub: { color: C.muted, fontSize: 11, marginTop: 2 },
+  heartBtn: { backgroundColor: C.wine, borderColor: C.rose, borderWidth: 1, borderRadius: 999, paddingVertical: 16, alignItems: 'center' },
+  heartBtnText: { color: '#fff', fontSize: 17, letterSpacing: 0.5 },
   tabs: { flexDirection: 'row', borderTopColor: C.border, borderTopWidth: 1, backgroundColor: 'rgba(8,3,10,0.88)' },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 14 },
   tabText: { color: C.dim, fontSize: 14, letterSpacing: 1 },
