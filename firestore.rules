@@ -20,17 +20,31 @@ service cloud.firestore {
         && request.resource.data.code == 'CHANGE-THIS-SECRET-WORD';
     }
 
-    // Photo timeline (small preview + full copy kept separately).
+    // Albums
+    match /albums/{id} {
+      allow read, delete: if isMember();
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['name', 'date', 'createdAt', 'cover', 'count'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 80;
+      allow update: if isMember()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'date', 'cover', 'count'])
+        && (request.resource.data.cover == null || request.resource.data.cover.size() < 200000);
+    }
+
+    // Photos (small preview here, full copy in photoFull)
     match /photos/{id} {
       allow read, delete: if isMember();
       allow create: if isMember()
-        && request.resource.data.keys().hasOnly(['thumb', 'w', 'h', 'caption', 'takenOn', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['albumId', 'thumb', 'w', 'h', 'caption', 'takenOn', 'createdAt'])
+        && request.resource.data.albumId is string
         && request.resource.data.thumb.size() < 400000
         && request.resource.data.caption.size() <= 300;
     }
+    // Full-size copies, and the home-screen background (document named "background").
     match /photoFull/{id} {
       allow read, delete: if isMember();
-      allow create: if isMember()
+      allow create, update: if isMember()
         && request.resource.data.keys().hasOnly(['data'])
         && request.resource.data.data.size() < 900000;
     }

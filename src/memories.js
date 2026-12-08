@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  collection, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, writeBatch,
+  collection, doc, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { db, isConfigured, silentSignIn } from './firebase';
 
@@ -9,8 +10,13 @@ const MOCK = process.env.EXPO_PUBLIC_MOCK === '1';
 const normalize = (w) => w.trim().toLowerCase();
 
 // ---------- in-memory fake (testing only) ----------
-const fake = { member: false, photos: [], full: {}, listeners: new Set() };
-const emit = () => fake.listeners.forEach((f) => f([...fake.photos]));
+const fake = { member: false, albums: [], photos: [], full: {}, bg: null };
+const subs = { albums: new Set(), photos: new Set(), bg: new Set() };
+const ping = (k) => subs[k].forEach((f) => f());
+
+const created = (x) => x.createdAt?.seconds ?? 0;
+const byDate = (a, b) => (a.date || '').localeCompare(b.date || '') || created(a) - created(b);
+const byTaken = (a, b) => (a.takenOn || '').localeCompare(b.takenOn || '') || created(a) - created(b);
 
 // ---------- membership: a phone joins by writing the secret word ----------
 export function useMembership() {
@@ -52,46 +58,87 @@ export function useMembership() {
   return { status, error, unlock };
 }
 
-const sortPhotos = (list) =>
-  [...list].sort((a, b) => (b.takenOn || '').localeCompare(a.takenOn || '') || (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
-
-// ---------- the timeline (live) ----------
-export function usePhotos(enabled) {
-  const [photos, setPhotos] = useState([]);
+// ---------- albums (live), oldest first so they read like our story ----------
+export function useAlbums(enabled) {
+  const [albums, setAlbums] = useState([]);
   const [error, setError] = useState('');
-
   useEffect(() => {
     if (!enabled) return undefined;
     if (MOCK) {
-      const f = (list) => setPhotos(sortPhotos(list));
-      fake.listeners.add(f);
-      f(fake.photos);
-      return () => fake.listeners.delete(f);
+      const f = () => setAlbums([...fake.albums].sort(byDate));
+      subs.albums.add(f);
+      f();
+      return () => subs.albums.delete(f);
     }
-    const q = query(collection(db, 'photos'), orderBy('takenOn', 'desc'), limit(100));
     return onSnapshot(
-      q,
-      (s) => setPhotos(sortPhotos(s.docs.map((d) => ({ id: d.id, ...d.data() })))),
+      query(collection(db, 'albums'), orderBy('date', 'asc')),
+      (s) => setAlbums(s.docs.map((d) => ({ id: d.id, ...d.data() }))),
       (e) => setError(e.code || e.message || 'error')
     );
   }, [enabled]);
+  return { albums, error };
+}
 
+export async function createAlbum({ name, date }) {
+  if (MOCK) {
+    const id = `a${Date.now()}`;
+    fake.albums.push({ id, name, date, cover: null, count: 0, createdAt: { seconds: Date.now() / 1000 } });
+    ping('albums');
+    return id;
+  }
+  await silentSignIn();
+  const ref = doc(collection(db, 'albums'));
+  await setDoc(ref, { name, date, cover: null, count: 0, createdAt: serverTimestamp() });
+  return ref.id;
+}
+
+// ---------- photos of one album (live), oldest first ----------
+export function usePhotos(albumId) {
+  const [photos, setPhotos] = useState([]);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (MOCK) {
+      const f = () => setPhotos(fake.photos.filter((p) => p.albumId === albumId).sort(byTaken));
+      subs.photos.add(f);
+      f();
+      return () => subs.photos.delete(f);
+    }
+    return onSnapshot(
+      query(collection(db, 'photos'), where('albumId', '==', albumId), limit(200)),
+      (s) => setPhotos(s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(byTaken)),
+      (e) => setError(e.code || e.message || 'error')
+    );
+  }, [albumId]);
   return { photos, error };
 }
 
-export async function addPhoto({ thumb, w, h, full, caption, takenOn }) {
-  if (MOCK) {
-    const id = String(Date.now());
-    fake.photos.push({ id, thumb, w, h, caption, takenOn, createdAt: { seconds: Date.now() / 1000 } });
-    fake.full[id] = full;
-    return emit();
+// Saves photos one by one (each with a small preview + a full copy) and keeps the album's count and cover up to date.
+export async function addPhotos({ album, items, caption, fallbackDay, onProgress }) {
+  let hasCover = !!album.cover;
+  for (let i = 0; i < items.length; i += 1) {
+    onProgress?.(i, items.length);
+    const it = items[i];
+    const data = { albumId: album.id, thumb: it.thumb, w: it.w, h: it.h, caption, takenOn: it.takenOn || fallbackDay };
+    if (MOCK) {
+      const id = `p${Date.now()}${i}`;
+      fake.photos.push({ id, ...data, createdAt: { seconds: Date.now() / 1000 + i } });
+      fake.full[id] = it.full;
+      const a = fake.albums.find((x) => x.id === album.id);
+      if (a) { a.count = (a.count || 0) + 1; if (!hasCover) a.cover = it.thumb; }
+      ping('photos');
+      ping('albums');
+    } else {
+      await silentSignIn();
+      const ref = doc(collection(db, 'photos'));
+      const batch = writeBatch(db);
+      batch.set(ref, { ...data, createdAt: serverTimestamp() });
+      batch.set(doc(db, 'photoFull', ref.id), { data: it.full });
+      batch.update(doc(db, 'albums', album.id), hasCover ? { count: increment(1) } : { count: increment(1), cover: it.thumb });
+      await batch.commit();
+    }
+    hasCover = true;
   }
-  await silentSignIn();
-  const ref = doc(collection(db, 'photos'));
-  const batch = writeBatch(db);
-  batch.set(ref, { thumb, w, h, caption, takenOn, createdAt: serverTimestamp() });
-  batch.set(doc(db, 'photoFull', ref.id), { data: full });
-  await batch.commit();
+  onProgress?.(items.length, items.length);
 }
 
 export async function loadFull(id) {
@@ -100,13 +147,77 @@ export async function loadFull(id) {
   return snap.exists() ? snap.data().data : null;
 }
 
-export async function removePhoto(id) {
+export async function removePhoto(albumId, id) {
   if (MOCK) {
     fake.photos = fake.photos.filter((p) => p.id !== id);
-    return emit();
+    const a = fake.albums.find((x) => x.id === albumId);
+    if (a) a.count = Math.max(0, (a.count || 1) - 1);
+    ping('photos');
+    return ping('albums');
   }
   const batch = writeBatch(db);
   batch.delete(doc(db, 'photos', id));
   batch.delete(doc(db, 'photoFull', id));
+  batch.update(doc(db, 'albums', albumId), { count: increment(-1) });
   await batch.commit();
+}
+
+export async function deleteAlbum(albumId) {
+  if (MOCK) {
+    fake.photos = fake.photos.filter((p) => p.albumId !== albumId);
+    fake.albums = fake.albums.filter((a) => a.id !== albumId);
+    ping('photos');
+    return ping('albums');
+  }
+  // Remove its photos in small batches, then the album itself.
+  for (;;) {
+    const snap = await getDocs(query(collection(db, 'photos'), where('albumId', '==', albumId), limit(20)));
+    if (snap.empty) break;
+    const batch = writeBatch(db);
+    snap.docs.forEach((d) => {
+      batch.delete(d.ref);
+      batch.delete(doc(db, 'photoFull', d.id));
+    });
+    await batch.commit();
+  }
+  const last = writeBatch(db);
+  last.delete(doc(db, 'albums', albumId));
+  await last.commit();
+}
+
+// ---------- the home-screen background: kept privately, shown once a phone has joined ----------
+export function useBackground(enabled) {
+  const [bg, setBg] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    AsyncStorage.getItem('bg-v1').then((v) => alive && v && setBg(v)).catch(() => {});
+    if (!enabled) return () => { alive = false; };
+    if (MOCK) {
+      const f = () => alive && fake.bg && setBg(fake.bg);
+      subs.bg.add(f);
+      f();
+      return () => { alive = false; subs.bg.delete(f); };
+    }
+    const unsub = onSnapshot(
+      doc(db, 'photoFull', 'background'),
+      (s) => {
+        if (!alive || !s.exists()) return;
+        const d = s.data().data;
+        setBg(d);
+        AsyncStorage.setItem('bg-v1', d).catch(() => {});
+      },
+      () => {}
+    );
+    return () => { alive = false; unsub(); };
+  }, [enabled]);
+  return bg;
+}
+
+export async function setBackground(dataUri) {
+  if (MOCK) {
+    fake.bg = dataUri;
+    return ping('bg');
+  }
+  await silentSignIn();
+  await setDoc(doc(db, 'photoFull', 'background'), { data: dataUri });
 }

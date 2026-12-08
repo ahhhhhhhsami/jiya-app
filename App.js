@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -8,6 +8,9 @@ import { daysTogether, daysToAnniversary, quoteOfTheDay } from './src/dates';
 import { useContent } from './src/useContent';
 import { checkForUpdate, downloadAndInstall } from './src/updater';
 import MemoriesScreen from './src/MemoriesScreen';
+import { setBackground, useBackground, useMembership } from './src/memories';
+import { pickBackground } from './src/pickPhoto';
+import { C } from './src/theme';
 
 // Re-render when the app is reopened or the day changes.
 function useNow() {
@@ -53,6 +56,22 @@ export default function App() {
   const now = useNow();
   const upd = useUpdate();
   const [tab, setTab] = useState('home');
+  const member = useMembership();
+  const unlocked = member.status === 'unlocked';
+  const bg = useBackground(unlocked);
+  const [bgBusy, setBgBusy] = useState(false);
+  const changeBackground = async () => {
+    setBgBusy(true);
+    try {
+      const uri = await pickBackground();
+      if (uri) await setBackground(uri);
+    } catch {
+      const msg = "Couldn't set the background. Try another photo, and check the internet.";
+      if (Platform.OS === 'web') window.alert(msg);
+      else Alert.alert('Oops', msg);
+    }
+    setBgBusy(false);
+  };
   const { quotes, settings, uid } = useContent();
 
   const list = [...fallbackQuotes, ...quotes];
@@ -80,9 +99,12 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
+      <View style={s.root}>
+        {bg ? <Image source={{ uri: bg }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: bg ? 'rgba(8,3,10,0.64)' : 'transparent' }]} />
       <SafeAreaView style={s.screen}>
         {tab === 'memories' ? (
-          <MemoriesScreen />
+          <MemoriesScreen member={member} />
         ) : (
         <ScrollView contentContainerStyle={s.content}>
           {/* Long-press the title to see this phone's ID for the database rules */}
@@ -127,6 +149,14 @@ export default function App() {
               </>
             )}
           </View>
+
+          {unlocked ? (
+            <Pressable onPress={changeBackground} disabled={bgBusy} style={s.bgLink}>
+              <Text style={s.bgLinkText}>{bgBusy ? 'Saving background…' : bg ? 'Change background' : 'Set a background photo'}</Text>
+            </Pressable>
+          ) : member.status === 'locked' ? (
+            <Text style={s.bgLinkText}>Open Memories once to unlock our photos ♥</Text>
+          ) : null}
         </ScrollView>
         )}
 
@@ -166,34 +196,38 @@ export default function App() {
           </View>
         </Modal>
       </SafeAreaView>
+      </View>
     </SafeAreaProvider>
   );
 }
 
-const gold = '#d9b36c';
+const gold = C.gold;
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#000' },
+  root: { flex: 1, backgroundColor: C.bg },
+  screen: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 24, gap: 18, flexGrow: 1, justifyContent: 'center' },
   title: { color: '#fff', fontSize: 38, fontFamily: 'serif', textAlign: 'center' },
-  heart: { color: gold },
-  sub: { color: '#8a8a8a', textAlign: 'center', marginBottom: 12, letterSpacing: 1 },
-  card: { backgroundColor: '#0f0f0f', borderColor: '#262626', borderWidth: 1, borderRadius: 22, padding: 24, alignItems: 'center', gap: 10 },
-  label: { color: '#9a9a9a', fontSize: 13, textAlign: 'center', letterSpacing: 1 },
+  heart: { color: C.rose },
+  sub: { color: C.muted, textAlign: 'center', marginBottom: 12, letterSpacing: 1 },
+  card: { backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 22, padding: 24, alignItems: 'center', gap: 10 },
+  label: { color: C.muted, fontSize: 13, textAlign: 'center', letterSpacing: 1 },
   quote: { color: '#fff', fontSize: 23, lineHeight: 34, fontFamily: 'serif', textAlign: 'center' },
   number: { color: gold, fontSize: 56, fontFamily: 'serif' },
-  tabs: { flexDirection: 'row', borderTopColor: '#1c1c1c', borderTopWidth: 1, backgroundColor: '#000' },
+  ghost: { borderColor: gold, borderWidth: 1, borderRadius: 999, paddingVertical: 10, paddingHorizontal: 26, marginTop: 6 },
+  ghostText: { color: gold, fontSize: 15, letterSpacing: 0.5 },
+  hint: { color: C.dim, fontSize: 13, marginTop: 6 },
+  bgLink: { alignSelf: 'center', padding: 8 },
+  bgLinkText: { color: C.dim, fontSize: 13, textAlign: 'center', letterSpacing: 0.5 },
+  tabs: { flexDirection: 'row', borderTopColor: C.border, borderTopWidth: 1, backgroundColor: 'rgba(8,3,10,0.88)' },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 14 },
-  tabText: { color: '#6f6f6f', fontSize: 14, letterSpacing: 1 },
+  tabText: { color: C.dim, fontSize: 14, letterSpacing: 1 },
   tabOn: { color: gold },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', padding: 28 },
-  dialog: { backgroundColor: '#0f0f0f', borderColor: '#2f2f2f', borderWidth: 1, borderRadius: 24, padding: 26, gap: 16, alignItems: 'center' },
+  overlay: { flex: 1, backgroundColor: 'rgba(5,2,6,0.85)', justifyContent: 'center', padding: 28 },
+  dialog: { backgroundColor: C.solid, borderColor: C.border, borderWidth: 1, borderRadius: 24, padding: 26, gap: 16, alignItems: 'center' },
   dialogTitle: { color: '#fff', fontSize: 22, fontFamily: 'serif', textAlign: 'center' },
-  dialogText: { color: '#b5b5b5', fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  dialogText: { color: C.muted, fontSize: 15, lineHeight: 22, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   button: { backgroundColor: gold, borderRadius: 999, paddingVertical: 14, paddingHorizontal: 36, alignSelf: 'stretch', alignItems: 'center' },
   buttonText: { color: '#000', fontSize: 16, fontWeight: '600' },
-  ghost: { borderColor: gold, borderWidth: 1, borderRadius: 999, paddingVertical: 10, paddingHorizontal: 26, marginTop: 6 },
-  ghostText: { color: gold, fontSize: 15, letterSpacing: 0.5 },
-  hint: { color: '#6f6f6f', fontSize: 13, marginTop: 6 },
-  later: { color: '#8a8a8a', fontSize: 14, padding: 6 },
+  later: { color: C.muted, fontSize: 14, padding: 6 },
 });

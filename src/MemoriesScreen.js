@@ -1,21 +1,24 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Alert, BackHandler, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  useWindowDimensions,
 } from 'react-native';
-import { addPhoto, loadFull, removePhoto, useMembership, usePhotos } from './memories';
-import { pickAndPrepare, todayYmd } from './pickPhoto';
+import { addPhotos, createAlbum, deleteAlbum, loadFull, removePhoto, useAlbums, usePhotos } from './memories';
+import { pickManyAndPrepare, todayYmd } from './pickPhoto';
+import { C } from './theme';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const parts = (ymd) => (ymd || '').split('-').map(Number);
-const shortDate = (ymd) => { const [y, m, d] = parts(ymd); return m ? `${d} ${MONTHS[m - 1]} ${y}` : ''; };
-const monthTitle = (ymd) => { const [y, m] = parts(ymd); return m ? `${LONG[m - 1]} ${y}` : 'Undated'; };
+const shortDate = (ymd) => {
+  const [y, m, d] = (ymd || '').split('-').map(Number);
+  return m ? `${d} ${MONTHS[m - 1]} ${y}` : '';
+};
 const validDay = (v) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
-  const [y, m, d] = parts(v);
+  const [y, m, d] = v.split('-').map(Number);
   const t = new Date(y, m - 1, d);
   return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d;
 };
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const notify = (msg) => (Platform.OS === 'web' ? window.alert(msg) : Alert.alert('Oops', msg));
 const confirmAsk = (title, msg, onYes) => {
@@ -26,9 +29,18 @@ const confirmAsk = (title, msg, onYes) => {
   }
 };
 
-export default function MemoriesScreen() {
-  const { status, error, unlock } = useMembership();
-  if (status === 'checking') return <View style={s.center}><ActivityIndicator color={gold} /></View>;
+// Android back button goes up one level instead of closing the app.
+function useBack(handler) {
+  useEffect(() => {
+    if (!handler || Platform.OS !== 'android') return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { handler(); return true; });
+    return () => sub.remove();
+  }, [handler]);
+}
+
+export default function MemoriesScreen({ member }) {
+  const { status, error, unlock } = member;
+  if (status === 'checking') return <View style={s.center}><ActivityIndicator color={C.gold} /></View>;
   if (status === 'offline') {
     return (
       <View style={s.center}>
@@ -38,7 +50,7 @@ export default function MemoriesScreen() {
     );
   }
   if (status === 'locked') return <Lock unlock={unlock} />;
-  return <Album />;
+  return <Albums />;
 }
 
 function Lock({ unlock }) {
@@ -60,7 +72,7 @@ function Lock({ unlock }) {
         value={word}
         onChangeText={(t) => { setWord(t); setWrong(false); }}
         placeholder="secret word"
-        placeholderTextColor="#666"
+        placeholderTextColor={C.dim}
         autoCapitalize="none"
         autoCorrect={false}
         onSubmitEditing={go}
@@ -73,128 +85,228 @@ function Lock({ unlock }) {
   );
 }
 
-function Album() {
-  const { photos, error } = usePhotos(true);
-  const [draft, setDraft] = useState(null);
-  const [open, setOpen] = useState(null);
-  const [picking, setPicking] = useState(false);
+// ---------------- album list ----------------
+function Albums() {
+  const { albums, error } = useAlbums(true);
+  const [openId, setOpenId] = useState(null);
+  const [creating, setCreating] = useState(false);
+  const { width } = useWindowDimensions();
+  const cardW = (width - 44 - 14) / 2;
+  const open = albums.find((a) => a.id === openId);
 
-  const add = async () => {
-    setPicking(true);
-    try {
-      const p = await pickAndPrepare();
-      if (p) setDraft(p);
-    } catch (e) {
-      notify(e.message === 'too-big' ? 'That photo is too detailed to save. Try another.' : "Couldn't open that photo.");
-    }
-    setPicking(false);
-  };
-
-  const groups = useMemo(() => {
-    const out = [];
-    photos.forEach((p) => {
-      const key = monthTitle(p.takenOn);
-      const last = out[out.length - 1];
-      if (last && last.key === key) last.items.push(p);
-      else out.push({ key, items: [p] });
-    });
-    return out;
-  }, [photos]);
+  if (open) return <AlbumView album={open} onBack={() => setOpenId(null)} />;
 
   return (
     <View style={s.flex}>
       <View style={s.header}>
-        <Text style={s.title}>Our memories</Text>
-        <Pressable style={s.addBtn} onPress={add} disabled={picking}>
-          <Text style={s.addText}>{picking ? '…' : '+ Add'}</Text>
+        <Text style={s.title}>Our albums</Text>
+        <Pressable style={s.pill} onPress={() => setCreating(true)}>
+          <Text style={s.pillText}>+ New album</Text>
         </Pressable>
       </View>
-
-      <ScrollView contentContainerStyle={s.list}>
-        {error ? <Text style={s.error}>Couldn't load memories ({error})</Text> : null}
-        {!error && photos.length === 0 && (
-          <Text style={s.muted}>No memories yet. Tap “+ Add” to put in the first photo ♥</Text>
+      <ScrollView contentContainerStyle={s.gridWrap}>
+        {error ? <Text style={s.error}>Couldn't load albums ({error})</Text> : null}
+        {!error && albums.length === 0 && (
+          <Text style={[s.muted, { width: '100%' }]}>
+            Make your first album, like “Our first meetup” ♥{'\n'}Then add photos to it.
+          </Text>
         )}
-        {groups.map((g) => (
-          <View key={g.key} style={s.group}>
-            <Text style={s.month}>{g.key}</Text>
-            {g.items.map((p) => (
-              <Pressable key={p.id} style={s.card} onPress={() => setOpen(p)}>
-                <Image source={{ uri: p.thumb }} style={[s.photo, { aspectRatio: p.w && p.h ? p.w / p.h : 1 }]} />
-                {!!p.caption && <Text style={s.caption}>{p.caption}</Text>}
-                <Text style={s.date}>{shortDate(p.takenOn)}</Text>
-              </Pressable>
-            ))}
-          </View>
+        {albums.map((a) => (
+          <Pressable key={a.id} style={[s.albumCard, { width: cardW }]} onPress={() => setOpenId(a.id)}>
+            {a.cover ? (
+              <Image source={{ uri: a.cover }} style={{ width: cardW, height: cardW }} resizeMode="cover" />
+            ) : (
+              <View style={[s.emptyCover, { width: cardW, height: cardW }]}><Text style={s.emptyHeart}>♥</Text></View>
+            )}
+            <View style={s.albumInfo}>
+              <Text style={s.albumName} numberOfLines={2}>{a.name}</Text>
+              <Text style={s.small}>{plural(a.count || 0, 'photo')} · {shortDate(a.date)}</Text>
+            </View>
+          </Pressable>
         ))}
       </ScrollView>
-
-      {draft && <Draft draft={draft} onClose={() => setDraft(null)} />}
-      {open && <Viewer photo={open} onClose={() => setOpen(null)} />}
+      {creating && (
+        <NewAlbum
+          onClose={() => setCreating(false)}
+          onCreated={(id) => { setCreating(false); setOpenId(id); }}
+        />
+      )}
     </View>
   );
 }
 
-function Draft({ draft, onClose }) {
-  const [caption, setCaption] = useState('');
-  const [day, setDay] = useState(draft.takenOn || todayYmd());
-  const [saving, setSaving] = useState(false);
+function NewAlbum({ onClose, onCreated }) {
+  const [name, setName] = useState('');
+  const [date, setDate] = useState(todayYmd());
+  const [busy, setBusy] = useState(false);
   const save = async () => {
-    if (!validDay(day)) return notify('Date should look like 2025-08-27.');
-    setSaving(true);
+    if (!name.trim()) return notify('Give the album a name.');
+    if (!validDay(date)) return notify('Date should look like 2024-03-10.');
+    setBusy(true);
     try {
-      await addPhoto({ thumb: draft.thumb, w: draft.w, h: draft.h, full: draft.full, caption: caption.trim(), takenOn: day });
-      onClose();
+      onCreated(await createAlbum({ name: name.trim().slice(0, 80), date }));
     } catch {
-      setSaving(false);
-      notify("Couldn't save. Check the internet and that you've unlocked the album.");
+      setBusy(false);
+      notify("Couldn't create it. Check the internet and that the latest rules are published.");
     }
   };
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
       <View style={s.overlay}>
+        <View style={s.dialog}>
+          <Text style={s.dialogTitle}>New album</Text>
+          <TextInput style={s.input} value={name} onChangeText={setName} placeholder="Name, e.g. Our first meetup" placeholderTextColor={C.dim} maxLength={80} />
+          <Text style={s.fieldLabel}>When did it start? (albums are ordered by this)</Text>
+          <TextInput style={s.input} value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" placeholderTextColor={C.dim} autoCapitalize="none" maxLength={10} />
+          <Pressable style={s.button} onPress={save} disabled={busy}>
+            <Text style={s.buttonText}>{busy ? 'Creating…' : 'Create'}</Text>
+          </Pressable>
+          <Pressable onPress={onClose} disabled={busy}><Text style={s.later}>Cancel</Text></Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+// ---------------- one album ----------------
+function AlbumView({ album, onBack }) {
+  const { photos, error } = usePhotos(album.id);
+  const [prep, setPrep] = useState(null); // { done, total } while shrinking the chosen photos
+  const [draft, setDraft] = useState(null); // { items, skipped }
+  const [viewing, setViewing] = useState(null); // index
+  const { width } = useWindowDimensions();
+  const size = (width - 44 - 12) / 3;
+  useBack(onBack);
+
+  const add = async () => {
+    try {
+      const r = await pickManyAndPrepare((done, total) => setPrep({ done, total }));
+      if (r?.items.length) setDraft(r);
+      else if (r) notify('Those photos were too detailed to save. Try others.');
+    } catch {
+      notify("Couldn't open those photos.");
+    }
+    setPrep(null);
+  };
+
+  const removeAlbum = () =>
+    confirmAsk('Delete this album?', `“${album.name}” and all its photos will be removed for both of you.`, async () => {
+      try { await deleteAlbum(album.id); onBack(); } catch { notify("Couldn't delete it."); }
+    });
+
+  return (
+    <View style={s.flex}>
+      <View style={s.header}>
+        <Pressable onPress={onBack} hitSlop={12}><Text style={s.back}>‹ Albums</Text></Pressable>
+        <Pressable style={s.pill} onPress={add} disabled={!!prep}>
+          <Text style={s.pillText}>+ Add photos</Text>
+        </Pressable>
+      </View>
+      <ScrollView contentContainerStyle={s.list}>
+        <View style={{ gap: 4 }}>
+          <Text style={s.albumTitle}>{album.name}</Text>
+          <Text style={s.small}>{plural(album.count || 0, 'photo')} · from {shortDate(album.date)}</Text>
+        </View>
+        {error ? <Text style={s.error}>Couldn't load photos ({error})</Text> : null}
+        {!error && photos.length === 0 && <Text style={s.muted}>Nothing here yet. Tap “+ Add photos” and choose as many as you like ♥</Text>}
+        <View style={s.thumbs}>
+          {photos.map((p, i) => (
+            <Pressable key={p.id} onPress={() => setViewing(i)}>
+              <Image source={{ uri: p.thumb }} style={{ width: size, height: size, borderRadius: 10 }} resizeMode="cover" />
+            </Pressable>
+          ))}
+        </View>
+        <Pressable onPress={removeAlbum}><Text style={s.danger}>Delete album</Text></Pressable>
+      </ScrollView>
+
+      {prep && prep.total > 0 && (
+        <Modal transparent animationType="fade">
+          <View style={s.overlay}>
+            <View style={[s.dialog, { alignItems: 'center' }]}>
+              <ActivityIndicator color={C.gold} />
+              <Text style={s.dialogText}>Preparing {prep.done} of {prep.total}…</Text>
+            </View>
+          </View>
+        </Modal>
+      )}
+      {draft && <AddSheet album={album} draft={draft} onClose={() => setDraft(null)} />}
+      {viewing !== null && <Viewer album={album} photos={photos} start={viewing} onClose={() => setViewing(null)} />}
+    </View>
+  );
+}
+
+function AddSheet({ album, draft, onClose }) {
+  const { items, skipped } = draft;
+  const [caption, setCaption] = useState('');
+  const [day, setDay] = useState(todayYmd());
+  const [saving, setSaving] = useState(null);
+  const undated = items.filter((i) => !i.takenOn).length;
+
+  const save = async () => {
+    if (!validDay(day)) return notify('Date should look like 2025-08-27.');
+    setSaving({ done: 0, total: items.length });
+    try {
+      await addPhotos({ album, items, caption: caption.trim(), fallbackDay: day, onProgress: (done, total) => setSaving({ done, total }) });
+      onClose();
+    } catch {
+      setSaving(null);
+      notify("Couldn't save everything. Check the internet and try again.");
+    }
+  };
+
+  return (
+    <Modal transparent animationType="fade" onRequestClose={saving ? undefined : onClose}>
+      <View style={s.overlay}>
         <ScrollView contentContainerStyle={s.dialog}>
-          <Text style={s.dialogTitle}>New memory</Text>
-          <Image source={{ uri: draft.thumb }} style={[s.preview, { aspectRatio: draft.w / draft.h }]} />
+          <Text style={s.dialogTitle}>{plural(items.length, 'photo')} ready</Text>
+          <View style={s.strip}>
+            {items.slice(0, 4).map((it, i) => (
+              <Image key={i} source={{ uri: it.thumb }} style={s.stripImg} resizeMode="cover" />
+            ))}
+            {items.length > 4 && <View style={[s.stripImg, s.more]}><Text style={s.moreText}>+{items.length - 4}</Text></View>}
+          </View>
+          {skipped > 0 && <Text style={s.error}>{plural(skipped, 'photo')} skipped (too detailed to save).</Text>}
           <TextInput
             style={s.input}
             value={caption}
             onChangeText={setCaption}
-            placeholder="A few words (optional)"
-            placeholderTextColor="#666"
+            placeholder={items.length > 1 ? 'A few words for all of them (optional)' : 'A few words (optional)'}
+            placeholderTextColor={C.dim}
             maxLength={200}
             multiline
           />
-          <TextInput
-            style={s.input}
-            value={day}
-            onChangeText={setDay}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor="#666"
-            autoCapitalize="none"
-            maxLength={10}
-          />
-          <Pressable style={s.button} onPress={save} disabled={saving}>
-            <Text style={s.buttonText}>{saving ? 'Saving…' : 'Save'}</Text>
+          <Text style={s.fieldLabel}>
+            {undated === 0 ? 'Date' : undated === items.length ? 'Date for these photos' : `Date for the ${undated} photo${undated === 1 ? '' : 's'} without one`}
+          </Text>
+          <TextInput style={s.input} value={day} onChangeText={setDay} placeholder="YYYY-MM-DD" placeholderTextColor={C.dim} autoCapitalize="none" maxLength={10} />
+          <Pressable style={s.button} onPress={save} disabled={!!saving}>
+            <Text style={s.buttonText}>{saving ? `Saving ${Math.min(saving.done + 1, saving.total)} of ${saving.total}…` : 'Save'}</Text>
           </Pressable>
-          <Pressable onPress={onClose} disabled={saving}><Text style={s.later}>Cancel</Text></Pressable>
+          <Pressable onPress={onClose} disabled={!!saving}><Text style={s.later}>Cancel</Text></Pressable>
         </ScrollView>
       </View>
     </Modal>
   );
 }
 
-function Viewer({ photo, onClose }) {
+function Viewer({ album, photos, start, onClose }) {
+  const [i, setI] = useState(Math.min(start, photos.length - 1));
   const [full, setFull] = useState(null);
+  const photo = photos[i];
+  useBack(onClose);
+
   useEffect(() => {
+    if (!photo) { onClose(); return undefined; }
     let alive = true;
+    setFull(null);
     loadFull(photo.id).then((d) => alive && setFull(d)).catch(() => {});
     return () => { alive = false; };
-  }, [photo.id]);
+  }, [photo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (!photo) return null;
   const del = () =>
-    confirmAsk('Delete this memory?', 'It will be removed for both of you.', async () => {
-      try { await removePhoto(photo.id); onClose(); } catch { notify("Couldn't delete it."); }
+    confirmAsk('Delete this photo?', 'It will be removed for both of you.', async () => {
+      try { await removePhoto(album.id, photo.id); onClose(); } catch { notify("Couldn't delete it."); }
     });
 
   return (
@@ -206,49 +318,63 @@ function Viewer({ photo, onClose }) {
             style={[s.fullPhoto, { aspectRatio: photo.w && photo.h ? photo.w / photo.h : 1 }]}
             resizeMode="contain"
           />
-          {!full && <ActivityIndicator color={gold} />}
+          {!full && <ActivityIndicator color={C.gold} />}
           {!!photo.caption && <Text style={s.viewerCaption}>{photo.caption}</Text>}
-          <Text style={s.date}>{shortDate(photo.takenOn)}</Text>
+          <Text style={s.small}>{shortDate(photo.takenOn)}</Text>
         </ScrollView>
         <View style={s.viewerBar}>
-          <Pressable onPress={del}><Text style={s.delete}>Delete</Text></Pressable>
-          <Pressable onPress={onClose}><Text style={s.close}>Close</Text></Pressable>
+          <Pressable onPress={() => setI(i - 1)} disabled={i === 0} hitSlop={10}><Text style={[s.nav, i === 0 && s.navOff]}>‹ Prev</Text></Pressable>
+          <Text style={s.small}>{i + 1} / {photos.length}</Text>
+          <Pressable onPress={() => setI(i + 1)} disabled={i === photos.length - 1} hitSlop={10}><Text style={[s.nav, i === photos.length - 1 && s.navOff]}>Next ›</Text></Pressable>
+        </View>
+        <View style={s.viewerBar}>
+          <Pressable onPress={del}><Text style={s.danger}>Delete</Text></Pressable>
+          <Pressable onPress={onClose}><Text style={s.nav}>Close</Text></Pressable>
         </View>
       </View>
     </Modal>
   );
 }
 
-const gold = '#d9b36c';
 const s = StyleSheet.create({
   flex: { flex: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 28, gap: 16 },
-  title: { color: '#fff', fontSize: 28, fontFamily: 'serif', textAlign: 'center' },
-  muted: { color: '#8a8a8a', fontSize: 15, lineHeight: 22, textAlign: 'center' },
-  error: { color: '#e08a8a', fontSize: 14, textAlign: 'center' },
-  input: { alignSelf: 'stretch', backgroundColor: '#0f0f0f', borderColor: '#2f2f2f', borderWidth: 1, borderRadius: 14, color: '#fff', fontSize: 16, paddingVertical: 12, paddingHorizontal: 16 },
-  button: { backgroundColor: gold, borderRadius: 999, paddingVertical: 14, paddingHorizontal: 36, alignSelf: 'stretch', alignItems: 'center' },
+  title: { color: C.text, fontSize: 28, fontFamily: 'serif' },
+  muted: { color: C.muted, fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  small: { color: C.muted, fontSize: 12, letterSpacing: 1 },
+  error: { color: '#f09aa8', fontSize: 14, textAlign: 'center' },
+  fieldLabel: { color: C.muted, fontSize: 12, alignSelf: 'flex-start', letterSpacing: 0.5 },
+  input: { alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.06)', borderColor: C.border, borderWidth: 1, borderRadius: 14, color: C.text, fontSize: 16, paddingVertical: 12, paddingHorizontal: 16 },
+  button: { backgroundColor: C.gold, borderRadius: 999, paddingVertical: 14, paddingHorizontal: 36, alignSelf: 'stretch', alignItems: 'center' },
   buttonText: { color: '#000', fontSize: 16, fontWeight: '600' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 22, paddingTop: 18, paddingBottom: 6 },
-  addBtn: { borderColor: gold, borderWidth: 1, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 18 },
-  addText: { color: gold, fontSize: 15 },
-  list: { padding: 22, gap: 22 },
-  group: { gap: 14 },
-  month: { color: gold, fontSize: 13, letterSpacing: 2, textTransform: 'uppercase' },
-  card: { backgroundColor: '#0f0f0f', borderColor: '#262626', borderWidth: 1, borderRadius: 20, overflow: 'hidden', paddingBottom: 14, gap: 8 },
-  photo: { width: '100%' },
-  caption: { color: '#fff', fontSize: 17, lineHeight: 25, fontFamily: 'serif', paddingHorizontal: 16 },
-  date: { color: '#8a8a8a', fontSize: 12, letterSpacing: 1, paddingHorizontal: 16 },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center' },
-  dialog: { margin: 24, backgroundColor: '#0f0f0f', borderColor: '#2f2f2f', borderWidth: 1, borderRadius: 24, padding: 22, gap: 14, alignItems: 'center' },
-  dialogTitle: { color: '#fff', fontSize: 22, fontFamily: 'serif' },
-  preview: { width: '100%', borderRadius: 14, maxHeight: 260 },
-  later: { color: '#8a8a8a', fontSize: 14, padding: 6 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 22, paddingTop: 18, paddingBottom: 8 },
+  pill: { borderColor: C.gold, borderWidth: 1, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 18 },
+  pillText: { color: C.gold, fontSize: 15 },
+  back: { color: C.gold, fontSize: 17 },
+  gridWrap: { padding: 22, flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
+  albumCard: { backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 18, overflow: 'hidden' },
+  emptyCover: { backgroundColor: 'rgba(122,31,67,0.35)', alignItems: 'center', justifyContent: 'center' },
+  emptyHeart: { color: C.rose, fontSize: 40 },
+  albumInfo: { padding: 12, gap: 4 },
+  albumName: { color: C.text, fontSize: 16, fontFamily: 'serif' },
+  albumTitle: { color: C.text, fontSize: 28, fontFamily: 'serif' },
+  list: { padding: 22, gap: 18 },
+  thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  danger: { color: '#c98a96', fontSize: 14, textAlign: 'center', padding: 8 },
+  overlay: { flex: 1, backgroundColor: 'rgba(5,2,6,0.88)', justifyContent: 'center' },
+  dialog: { margin: 24, backgroundColor: C.solid, borderColor: C.border, borderWidth: 1, borderRadius: 24, padding: 22, gap: 14, alignItems: 'stretch' },
+  dialogTitle: { color: C.text, fontSize: 22, fontFamily: 'serif', textAlign: 'center' },
+  dialogText: { color: C.muted, fontSize: 15, textAlign: 'center' },
+  strip: { flexDirection: 'row', gap: 8, justifyContent: 'center' },
+  stripImg: { width: 62, height: 62, borderRadius: 10 },
+  more: { backgroundColor: 'rgba(122,31,67,0.5)', alignItems: 'center', justifyContent: 'center' },
+  moreText: { color: C.text, fontSize: 15 },
+  later: { color: C.muted, fontSize: 14, padding: 6, textAlign: 'center' },
   viewer: { flex: 1, backgroundColor: '#000' },
   viewerBody: { padding: 16, gap: 12, alignItems: 'center', paddingTop: 48 },
   fullPhoto: { width: '100%', borderRadius: 12 },
-  viewerCaption: { color: '#fff', fontSize: 19, lineHeight: 28, fontFamily: 'serif', textAlign: 'center' },
-  viewerBar: { flexDirection: 'row', justifyContent: 'space-between', padding: 20, paddingBottom: 28 },
-  close: { color: gold, fontSize: 17 },
-  delete: { color: '#a05a5a', fontSize: 15 },
+  viewerCaption: { color: C.text, fontSize: 19, lineHeight: 28, fontFamily: 'serif', textAlign: 'center' },
+  viewerBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 22, paddingVertical: 12 },
+  nav: { color: C.gold, fontSize: 17 },
+  navOff: { color: C.dim },
 });

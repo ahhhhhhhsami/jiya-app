@@ -46,9 +46,11 @@ Connect to Git > pick this repo > build command `npm run build:web`, output dire
 Then on the iPhone: open the link in **Safari** > Share > **Add to Home Screen**.
 (GitHub Pages is not an option: private repos need a paid GitHub plan.)
 
-## Photo timeline (Memories tab)
-Photos are stored compressed inside Firestore (no billing plan needed). Both phones can add and delete.
+## Albums, photos and background (Memories tab)
+Photos are stored compressed inside Firestore (no billing plan needed). Both phones can create albums,
+add several photos at once (up to 20 per pick), and delete.
 1. Firestore > Rules: paste `firestore.rules`, replace `CHANGE-THIS-SECRET-WORD` with your own
-   lowercase word or phrase (3+ words is safest), and Publish.
+   lowercase word or phrase (3+ words is safest), and Publish. Never commit the real word to GitHub.
 2. On each phone: Memories tab > type the same secret word once.
-Limit: the newest 100 photos are shown.
+3. Home > "Set a background photo" picks the background. It is stored privately and shown on both phones.
+Limits: 200 photos per album are shown; photos are shrunk to about 1280 px (originals stay in Google Photos).
