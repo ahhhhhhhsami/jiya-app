@@ -11,6 +11,7 @@ const normalize = (w) => w.trim().toLowerCase();
 
 // ---------- in-memory fake (testing only) ----------
 const fake = { member: false, albums: [], photos: [], full: {}, bg: null };
+if (MOCK && typeof window !== 'undefined') window.__fake = fake; // lets the test script seed data
 const subs = { albums: new Set(), photos: new Set(), bg: new Set() };
 const ping = (k) => subs[k].forEach((f) => f());
 
@@ -220,4 +221,61 @@ export async function setBackground(dataUri) {
   }
   await silentSignIn();
   await setDoc(doc(db, 'photoFull', 'background'), { data: dataUri });
+}
+
+// ---------- photos saved before albums existed: offer to bring them into an album ----------
+// Those are the oldest photos in the database, so only the first few need to be checked.
+export function useOrphans(enabled) {
+  const [orphans, setOrphans] = useState([]);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let alive = true;
+    (async () => {
+      try {
+        if ((await AsyncStorage.getItem('orphans-done-v1')) === '1') return;
+        let list;
+        if (MOCK) {
+          list = fake.photos.filter((p) => !p.albumId);
+        } else {
+          const snap = await getDocs(query(collection(db, 'photos'), orderBy('createdAt', 'asc'), limit(50)));
+          list = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((p) => !p.albumId);
+        }
+        if (!alive) return;
+        if (list.length === 0) await AsyncStorage.setItem('orphans-done-v1', '1');
+        else setOrphans(list);
+      } catch {
+        /* try again next time */
+      }
+    })();
+    return () => { alive = false; };
+  }, [enabled]);
+  return { orphans, clear: () => setOrphans([]) };
+}
+
+export async function adoptOrphans(orphans) {
+  const sorted = [...orphans].sort(byTaken);
+  const first = sorted[0];
+  const date = first.takenOn || new Date().toISOString().slice(0, 10);
+  let id;
+  if (MOCK) {
+    id = `a${Date.now()}`;
+    fake.albums.push({ id, name: 'Earlier photos', date, cover: first.thumb, count: sorted.length, createdAt: { seconds: Date.now() / 1000 } });
+    sorted.forEach((p) => { const f = fake.photos.find((x) => x.id === p.id); if (f) f.albumId = id; });
+    ping('albums');
+    ping('photos');
+  } else {
+    await silentSignIn();
+    const albumRef = doc(collection(db, 'albums'));
+    id = albumRef.id;
+    await setDoc(albumRef, { name: 'Earlier photos', date, cover: first.thumb, count: 0, createdAt: serverTimestamp() });
+    for (let i = 0; i < sorted.length; i += 15) {
+      const chunk = sorted.slice(i, i + 15);
+      const batch = writeBatch(db);
+      chunk.forEach((p) => batch.update(doc(db, 'photos', p.id), { albumId: id }));
+      batch.update(albumRef, { count: increment(chunk.length) });
+      await batch.commit();
+    }
+  }
+  await AsyncStorage.setItem('orphans-done-v1', '1').catch(() => {});
+  return id;
 }

@@ -3,7 +3,7 @@ import {
   ActivityIndicator, Alert, BackHandler, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   useWindowDimensions,
 } from 'react-native';
-import { addPhotos, createAlbum, deleteAlbum, loadFull, removePhoto, useAlbums, usePhotos } from './memories';
+import { addPhotos, adoptOrphans, createAlbum, deleteAlbum, loadFull, removePhoto, useAlbums, useOrphans, usePhotos } from './memories';
 import { pickManyAndPrepare, todayYmd } from './pickPhoto';
 import { C } from './theme';
 
@@ -88,6 +88,8 @@ function Lock({ unlock }) {
 // ---------------- album list ----------------
 function Albums() {
   const { albums, error } = useAlbums(true);
+  const { orphans, clear } = useOrphans(true);
+  const [moving, setMoving] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [creating, setCreating] = useState(false);
   const { width } = useWindowDimensions();
@@ -95,6 +97,18 @@ function Albums() {
   const open = albums.find((a) => a.id === openId);
 
   if (open) return <AlbumView album={open} onBack={() => setOpenId(null)} />;
+
+  const bringIn = async () => {
+    setMoving(true);
+    try {
+      const id = await adoptOrphans(orphans);
+      clear();
+      setOpenId(id);
+    } catch {
+      notify("Couldn't move them. Check the internet and that the latest rules are published.");
+    }
+    setMoving(false);
+  };
 
   return (
     <View style={s.flex}>
@@ -105,6 +119,15 @@ function Albums() {
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={s.gridWrap}>
+        {orphans.length > 0 && (
+          <View style={[s.card, { width: '100%' }]}>
+            <Text style={s.dialogTitle}>{plural(orphans.length, 'earlier photo')} found</Text>
+            <Text style={s.dialogText}>These were saved before albums existed. Nothing is lost.</Text>
+            <Pressable style={s.button} onPress={bringIn} disabled={moving}>
+              <Text style={s.buttonText}>{moving ? 'Moving…' : 'Bring them into an album'}</Text>
+            </Pressable>
+          </View>
+        )}
         {error ? <Text style={s.error}>Couldn't load albums ({error})</Text> : null}
         {!error && albums.length === 0 && (
           <Text style={[s.muted, { width: '100%' }]}>
@@ -352,6 +375,7 @@ const s = StyleSheet.create({
   pillText: { color: C.gold, fontSize: 15 },
   back: { color: C.gold, fontSize: 17 },
   gridWrap: { padding: 22, flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
+  card: { backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 18, padding: 18, gap: 12 },
   albumCard: { backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 18, overflow: 'hidden' },
   emptyCover: { backgroundColor: 'rgba(122,31,67,0.35)', alignItems: 'center', justifyContent: 'center' },
   emptyHeart: { color: C.rose, fontSize: 40 },
