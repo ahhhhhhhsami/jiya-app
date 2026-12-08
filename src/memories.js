@@ -11,9 +11,9 @@ export const MOCK = process.env.EXPO_PUBLIC_MOCK === '1';
 const normalize = (w) => w.trim().toLowerCase();
 
 // ---------- in-memory fake (testing only) ----------
-export const fake = { member: false, albums: [], photos: [], full: {}, bg: null, letters: [], pings: {} };
+export const fake = { member: false, albums: [], photos: [], full: {}, bg: null, letters: [], pings: {}, locations: {} };
 if (MOCK && typeof window !== 'undefined') window.__fake = fake; // lets the test script seed data
-export const subs = { albums: new Set(), photos: new Set(), bg: new Set(), letters: new Set(), pings: new Set() };
+export const subs = { albums: new Set(), photos: new Set(), bg: new Set(), letters: new Set(), pings: new Set(), locations: new Set() };
 export const emit = (k) => subs[k].forEach((f) => f());
 const ping = emit;
 if (MOCK && typeof window !== 'undefined') window.__emit = emit;

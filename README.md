@@ -67,3 +67,7 @@ Cloudinary until you delete it there (Media Library).
 "Open when…" letters live in the `letters` collection; the "Thinking of you" heart is one document per person in `pings`.
 Both need the `letters` and `pings` blocks from `firestore.rules` published. Each phone asks "Who is this phone?" once.
 The heart shows live when the other phone has the app open (and the next time it opens). Real push needs FCM — not set up.
+
+## Location
+Opt-in per phone ("Share my location" on Home). Android updates about every 15 min in the background (foreground-service notification, needs "Allow all the time").
+iPhone web only updates while the app is open. Stored in `locations/{Sami|Jiya}`; needs the `locations` rules block.

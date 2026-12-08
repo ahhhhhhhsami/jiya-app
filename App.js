@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -11,6 +11,7 @@ import MemoriesScreen from './src/MemoriesScreen';
 import LettersScreen from './src/LettersScreen';
 import { otherOf, sendPing, useIncomingPing, useMe } from './src/social';
 import { timeAgo } from './src/fmt';
+import { km, mapsUrl, useLocations, useSharing } from './src/location';
 import { setBackground, useBackground, useMembership } from './src/memories';
 import { pickBackground } from './src/pickPhoto';
 import { C } from './src/theme';
@@ -64,6 +65,8 @@ export default function App() {
   const bg = useBackground(unlocked);
   const { me, choose } = useMe();
   const { ping, dismiss } = useIncomingPing(unlocked, me);
+  const share = useSharing(unlocked, me);
+  const locs = useLocations(unlocked && !!me);
   const [sent, setSent] = useState(0);
   const sendHeart = async () => {
     if (!me || sent) return;
@@ -172,6 +175,32 @@ export default function App() {
           </View>
 
           {unlocked && me ? (
+            <View style={s.card}>
+              <Text style={s.label}>WHERE WE ARE</Text>
+              {[otherOf(me), me].map((n) => {
+                const p = locs[n];
+                return (
+                  <View key={n} style={{ alignItems: 'center', gap: 2 }}>
+                    <Text style={s.who}>{n === me ? 'You' : n}</Text>
+                    {p ? (
+                      <Pressable onPress={() => Linking.openURL(mapsUrl(p))}>
+                        <Text style={s.hint}>last seen {timeAgo(p.at?.seconds ?? Date.now() / 1000)} · open in Maps ›</Text>
+                      </Pressable>
+                    ) : (
+                      <Text style={s.hint}>not shared yet</Text>
+                    )}
+                  </View>
+                );
+              })}
+              {locs[me] && locs[otherOf(me)] ? <Text style={s.label}>{km(locs[me], locs[otherOf(me)]).toFixed(1)} km apart</Text> : null}
+              <Pressable style={s.ghost} onPress={share.toggle}>
+                <Text style={s.ghostText}>{share.on ? 'Sharing my location · turn off' : 'Share my location'}</Text>
+              </Pressable>
+              {share.msg ? <Text style={s.hint}>{share.msg}</Text> : null}
+            </View>
+          ) : null}
+
+          {unlocked && me ? (
             <Pressable style={s.heartBtn} onPress={sendHeart}>
               <Text style={s.heartBtnText}>{justSent ? 'Sent ♥' : `Thinking of ${otherOf(me)} ♥`}</Text>
             </Pressable>
@@ -248,6 +277,7 @@ const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 24, gap: 18, flexGrow: 1, justifyContent: 'center' },
   title: { color: '#fff', fontSize: 38, fontFamily: 'serif', textAlign: 'center' },
+  who: { color: '#fff', fontSize: 17, fontFamily: 'serif' },
   heart: { color: C.rose },
   sub: { color: C.muted, textAlign: 'center', marginBottom: 12, letterSpacing: 1 },
   card: { backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 22, padding: 24, alignItems: 'center', gap: 10 },

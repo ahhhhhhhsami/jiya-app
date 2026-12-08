@@ -72,5 +72,14 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['at'])
         && request.resource.data.at == request.time;
     }
+
+    match /locations/{name} {
+      allow read, delete: if isMember();
+      allow create, update: if isMember()
+        && name in ['Sami', 'Jiya']
+        && request.resource.data.keys().hasOnly(['lat', 'lng', 'at'])
+        && request.resource.data.lat is number && request.resource.data.lng is number
+        && request.resource.data.at == request.time;
+    }
   }
 }
