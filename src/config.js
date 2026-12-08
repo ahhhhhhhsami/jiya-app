@@ -51,3 +51,7 @@ export const fallbackQuotes = [
 
 // In-app update prompt (Android APK only). The repo must be public so the phone can download the APK.
 export const updates = { repo: 'ahhhhhhhsami/jiya-app' };
+
+// Videos are stored on Cloudinary (free plan). Fill these in after creating the account:
+// cloudName = shown on the Cloudinary dashboard; uploadPreset = an UNSIGNED upload preset's name.
+export const cloudinary = { cloudName: 'PASTE_CLOUD_NAME', uploadPreset: 'PASTE_UPLOAD_PRESET' };

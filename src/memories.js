@@ -4,6 +4,7 @@ import {
   collection, doc, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { db, isConfigured, silentSignIn } from './firebase';
+import { VIDEO_PLACEHOLDER, playUrl, posterUrl, uploadVideo } from './video';
 
 // EXPO_PUBLIC_MOCK=1 builds a version with an in-memory fake database, used only for testing the screens.
 const MOCK = process.env.EXPO_PUBLIC_MOCK === '1';
@@ -113,19 +114,32 @@ export function usePhotos(albumId) {
   return { photos, error };
 }
 
-// Saves photos one by one (each with a small preview + a full copy) and keeps the album's count and cover up to date.
+// Saves photos and videos one by one and keeps the album's count and cover up to date.
+// Photos keep a small preview + a full copy in the database; videos are uploaded to Cloudinary and only their link is kept.
 export async function addPhotos({ album, items, caption, fallbackDay, onProgress }) {
   let hasCover = !!album.cover;
   for (let i = 0; i < items.length; i += 1) {
-    onProgress?.(i, items.length);
+    onProgress?.(i, items.length, 0);
     const it = items[i];
-    const data = { albumId: album.id, thumb: it.thumb, w: it.w, h: it.h, caption, takenOn: it.takenOn || fallbackDay };
+    const isVideo = it.kind === 'video';
+    const base = { albumId: album.id, caption, takenOn: it.takenOn || fallbackDay };
+
+    let data;
+    if (isVideo && MOCK) {
+      data = { ...base, kind: 'video', url: it.asset.uri, thumb: VIDEO_PLACEHOLDER, w: it.asset.width || 640, h: it.asset.height || 360 };
+    } else if (isVideo) {
+      const up = await uploadVideo(it.asset, (pct) => onProgress?.(i, items.length, pct));
+      data = { ...base, kind: 'video', url: playUrl(up.secure_url), thumb: posterUrl(up.secure_url), w: up.width || 640, h: up.height || 360 };
+    } else {
+      data = { ...base, thumb: it.thumb, w: it.w, h: it.h };
+    }
+
     if (MOCK) {
       const id = `p${Date.now()}${i}`;
       fake.photos.push({ id, ...data, createdAt: { seconds: Date.now() / 1000 + i } });
-      fake.full[id] = it.full;
+      if (!isVideo) fake.full[id] = it.full;
       const a = fake.albums.find((x) => x.id === album.id);
-      if (a) { a.count = (a.count || 0) + 1; if (!hasCover) a.cover = it.thumb; }
+      if (a) { a.count = (a.count || 0) + 1; if (!hasCover) a.cover = data.thumb; }
       ping('photos');
       ping('albums');
     } else {
@@ -133,13 +147,13 @@ export async function addPhotos({ album, items, caption, fallbackDay, onProgress
       const ref = doc(collection(db, 'photos'));
       const batch = writeBatch(db);
       batch.set(ref, { ...data, createdAt: serverTimestamp() });
-      batch.set(doc(db, 'photoFull', ref.id), { data: it.full });
-      batch.update(doc(db, 'albums', album.id), hasCover ? { count: increment(1) } : { count: increment(1), cover: it.thumb });
+      if (!isVideo) batch.set(doc(db, 'photoFull', ref.id), { data: it.full });
+      batch.update(doc(db, 'albums', album.id), hasCover ? { count: increment(1) } : { count: increment(1), cover: data.thumb });
       await batch.commit();
     }
     hasCover = true;
   }
-  onProgress?.(items.length, items.length);
+  onProgress?.(items.length, items.length, 0);
 }
 
 export async function loadFull(id) {

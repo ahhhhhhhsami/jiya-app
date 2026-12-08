@@ -41,8 +41,9 @@ service cloud.firestore {
         && !('albumId' in resource.data)
         && request.resource.data.albumId is string;
       allow create: if isMember()
-        && request.resource.data.keys().hasOnly(['albumId', 'thumb', 'w', 'h', 'caption', 'takenOn', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['albumId', 'thumb', 'w', 'h', 'caption', 'takenOn', 'createdAt', 'kind', 'url'])
         && request.resource.data.albumId is string
+        && (!('url' in request.resource.data) || (request.resource.data.url is string && request.resource.data.url.size() < 1000))
         && request.resource.data.thumb.size() < 400000
         && request.resource.data.caption.size() <= 300;
     }

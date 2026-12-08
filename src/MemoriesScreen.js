@@ -4,6 +4,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { addPhotos, adoptOrphans, createAlbum, deleteAlbum, loadFull, removePhoto, useAlbums, useOrphans, usePhotos } from './memories';
+import { VideoView, useVideoPlayer } from 'expo-video';
 import { pickManyAndPrepare, todayYmd } from './pickPhoto';
 import { C } from './theme';
 
@@ -143,7 +144,7 @@ function Albums() {
             )}
             <View style={s.albumInfo}>
               <Text style={s.albumName} numberOfLines={2}>{a.name}</Text>
-              <Text style={s.small}>{plural(a.count || 0, 'photo')} · {shortDate(a.date)}</Text>
+              <Text style={s.small}>{plural(a.count || 0, 'item')} · {shortDate(a.date)}</Text>
             </View>
           </Pressable>
         ))}
@@ -205,7 +206,8 @@ function AlbumView({ album, onBack }) {
     try {
       const r = await pickManyAndPrepare((done, total) => setPrep({ done, total }));
       if (r?.items.length) setDraft(r);
-      else if (r) notify('Those photos were too detailed to save. Try others.');
+      else if (r?.needSetup) notify('Videos need one more setup step (Cloudinary), so they were skipped. Photos work as usual.');
+      else if (r) notify('Those files were too big or too detailed to save. Videos can be up to 100 MB.');
     } catch {
       notify("Couldn't open those photos.");
     }
@@ -222,20 +224,21 @@ function AlbumView({ album, onBack }) {
       <View style={s.header}>
         <Pressable onPress={onBack} hitSlop={12}><Text style={s.back}>‹ Albums</Text></Pressable>
         <Pressable style={s.pill} onPress={add} disabled={!!prep}>
-          <Text style={s.pillText}>+ Add photos</Text>
+          <Text style={s.pillText}>+ Add</Text>
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={s.list}>
         <View style={{ gap: 4 }}>
           <Text style={s.albumTitle}>{album.name}</Text>
-          <Text style={s.small}>{plural(album.count || 0, 'photo')} · from {shortDate(album.date)}</Text>
+          <Text style={s.small}>{plural(album.count || 0, 'item')} · from {shortDate(album.date)}</Text>
         </View>
         {error ? <Text style={s.error}>Couldn't load photos ({error})</Text> : null}
-        {!error && photos.length === 0 && <Text style={s.muted}>Nothing here yet. Tap “+ Add photos” and choose as many as you like ♥</Text>}
+        {!error && photos.length === 0 && <Text style={s.muted}>Nothing here yet. Tap “+ Add” and choose as many photos and videos as you like ♥</Text>}
         <View style={s.thumbs}>
           {photos.map((p, i) => (
             <Pressable key={p.id} onPress={() => setViewing(i)}>
               <Image source={{ uri: p.thumb }} style={{ width: size, height: size, borderRadius: 10 }} resizeMode="cover" />
+              {p.kind === 'video' && <View style={s.badge}><Text style={s.badgeText}>▶</Text></View>}
             </Pressable>
           ))}
         </View>
@@ -267,13 +270,13 @@ function AddSheet({ album, draft, onClose }) {
 
   const save = async () => {
     if (!validDay(day)) return notify('Date should look like 2025-08-27.');
-    setSaving({ done: 0, total: items.length });
+    setSaving({ done: 0, total: items.length, pct: 0 });
     try {
-      await addPhotos({ album, items, caption: caption.trim(), fallbackDay: day, onProgress: (done, total) => setSaving({ done, total }) });
+      await addPhotos({ album, items, caption: caption.trim(), fallbackDay: day, onProgress: (done, total, pct) => setSaving({ done, total, pct }) });
       onClose();
-    } catch {
+    } catch (e) {
       setSaving(null);
-      notify("Couldn't save everything. Check the internet and try again.");
+      notify(e.cloud ? `Video upload failed: ${e.message}` : "Couldn't save everything. Check the internet and try again.");
     }
   };
 
@@ -281,14 +284,19 @@ function AddSheet({ album, draft, onClose }) {
     <Modal transparent animationType="fade" onRequestClose={saving ? undefined : onClose}>
       <View style={s.overlay}>
         <ScrollView contentContainerStyle={s.dialog}>
-          <Text style={s.dialogTitle}>{plural(items.length, 'photo')} ready</Text>
+          <Text style={s.dialogTitle}>{plural(items.length, 'item')} ready</Text>
           <View style={s.strip}>
             {items.slice(0, 4).map((it, i) => (
-              <Image key={i} source={{ uri: it.thumb }} style={s.stripImg} resizeMode="cover" />
+              it.kind === 'video' ? (
+                <View key={i} style={[s.stripImg, s.more]}><Text style={s.moreText}>▶</Text></View>
+              ) : (
+                <Image key={i} source={{ uri: it.thumb }} style={s.stripImg} resizeMode="cover" />
+              )
             ))}
             {items.length > 4 && <View style={[s.stripImg, s.more]}><Text style={s.moreText}>+{items.length - 4}</Text></View>}
           </View>
-          {skipped > 0 && <Text style={s.error}>{plural(skipped, 'photo')} skipped (too detailed to save).</Text>}
+          {skipped > 0 && <Text style={s.error}>{plural(skipped, 'file')} skipped (too big or too detailed).</Text>}
+          {draft.needSetup > 0 && <Text style={s.error}>{plural(draft.needSetup, 'video')} skipped: videos aren't set up yet.</Text>}
           <TextInput
             style={s.input}
             value={caption}
@@ -303,13 +311,19 @@ function AddSheet({ album, draft, onClose }) {
           </Text>
           <TextInput style={s.input} value={day} onChangeText={setDay} placeholder="YYYY-MM-DD" placeholderTextColor={C.dim} autoCapitalize="none" maxLength={10} />
           <Pressable style={s.button} onPress={save} disabled={!!saving}>
-            <Text style={s.buttonText}>{saving ? `Saving ${Math.min(saving.done + 1, saving.total)} of ${saving.total}…` : 'Save'}</Text>
+            <Text style={s.buttonText}>{saving ? `Saving ${Math.min(saving.done + 1, saving.total)} of ${saving.total}${saving.pct ? ` (${saving.pct}%)` : ''}…` : 'Save'}</Text>
           </Pressable>
           <Pressable onPress={onClose} disabled={!!saving}><Text style={s.later}>Cancel</Text></Pressable>
         </ScrollView>
       </View>
     </Modal>
   );
+}
+
+function VideoClip({ photo }) {
+  const player = useVideoPlayer(photo.url, (p) => { p.loop = false; });
+  const ratio = photo.w && photo.h ? photo.w / photo.h : 16 / 9;
+  return <VideoView player={player} style={[s.fullPhoto, { aspectRatio: ratio, maxHeight: 520 }]} nativeControls contentFit="contain" />;
 }
 
 function Viewer({ album, photos, start, onClose }) {
@@ -322,13 +336,14 @@ function Viewer({ album, photos, start, onClose }) {
     if (!photo) { onClose(); return undefined; }
     let alive = true;
     setFull(null);
+    if (photo.kind === 'video') return undefined;
     loadFull(photo.id).then((d) => alive && setFull(d)).catch(() => {});
     return () => { alive = false; };
   }, [photo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!photo) return null;
   const del = () =>
-    confirmAsk('Delete this photo?', 'It will be removed for both of you.', async () => {
+    confirmAsk(photo.kind === 'video' ? 'Delete this video?' : 'Delete this photo?', 'It will be removed for both of you.', async () => {
       try { await removePhoto(album.id, photo.id); onClose(); } catch { notify("Couldn't delete it."); }
     });
 
@@ -336,12 +351,18 @@ function Viewer({ album, photos, start, onClose }) {
     <Modal animationType="fade" onRequestClose={onClose}>
       <View style={s.viewer}>
         <ScrollView contentContainerStyle={s.viewerBody}>
-          <Image
-            source={{ uri: full || photo.thumb }}
-            style={[s.fullPhoto, { aspectRatio: photo.w && photo.h ? photo.w / photo.h : 1 }]}
-            resizeMode="contain"
-          />
-          {!full && <ActivityIndicator color={C.gold} />}
+          {photo.kind === 'video' ? (
+            <VideoClip key={photo.id} photo={photo} />
+          ) : (
+            <>
+              <Image
+                source={{ uri: full || photo.thumb }}
+                style={[s.fullPhoto, { aspectRatio: photo.w && photo.h ? photo.w / photo.h : 1 }]}
+                resizeMode="contain"
+              />
+              {!full && <ActivityIndicator color={C.gold} />}
+            </>
+          )}
           {!!photo.caption && <Text style={s.viewerCaption}>{photo.caption}</Text>}
           <Text style={s.small}>{shortDate(photo.takenOn)}</Text>
         </ScrollView>
@@ -384,6 +405,8 @@ const s = StyleSheet.create({
   albumTitle: { color: C.text, fontSize: 28, fontFamily: 'serif' },
   list: { padding: 22, gap: 18 },
   thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  badge: { position: 'absolute', right: 6, bottom: 6, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 999, width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { color: C.text, fontSize: 11 },
   danger: { color: '#c98a96', fontSize: 14, textAlign: 'center', padding: 8 },
   overlay: { flex: 1, backgroundColor: 'rgba(5,2,6,0.88)', justifyContent: 'center' },
   dialog: { margin: 24, backgroundColor: C.solid, borderColor: C.border, borderWidth: 1, borderRadius: 24, padding: 22, gap: 14, alignItems: 'stretch' },

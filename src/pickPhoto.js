@@ -1,5 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as Manipulator from 'expo-image-manipulator';
+import { MAX_VIDEO_BYTES, videosReady } from './video';
 
 const toJpeg = (asset, longest, compress) => {
   const max = Math.max(asset.width || 0, asset.height || 0);
@@ -39,10 +40,21 @@ async function prepare(asset) {
   };
 }
 
-// Choose up to 20 photos at once. Returns null if cancelled, else { items, skipped }.
+// Videos are not shrunk here; they are uploaded as they are when saving.
+function prepareVideo(asset) {
+  if (!videosReady) throw new Error('no-video-setup');
+  if (asset.fileSize && asset.fileSize > MAX_VIDEO_BYTES) throw new Error('too-big');
+  return {
+    kind: 'video',
+    asset: { uri: asset.uri, mimeType: asset.mimeType, fileName: asset.fileName, width: asset.width, height: asset.height },
+    takenOn: null, // supplied by the caller
+  };
+}
+
+// Choose up to 20 photos and videos at once. Returns null if cancelled, else { items, skipped, needSetup }.
 export async function pickManyAndPrepare(onProgress) {
   const res = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['images'],
+    mediaTypes: ['images', 'videos'],
     allowsMultipleSelection: true,
     selectionLimit: 20,
     quality: 1,
@@ -51,16 +63,19 @@ export async function pickManyAndPrepare(onProgress) {
   if (res.canceled || !res.assets?.length) return null;
   const items = [];
   let skipped = 0;
+  let needSetup = 0;
   onProgress?.(0, res.assets.length);
   for (let i = 0; i < res.assets.length; i += 1) {
+    const a = res.assets[i];
     try {
-      items.push(await prepare(res.assets[i]));
-    } catch {
-      skipped += 1;
+      items.push(a.type === 'video' ? prepareVideo(a) : await prepare(a));
+    } catch (e) {
+      if (e.message === 'no-video-setup') needSetup += 1;
+      else skipped += 1;
     }
     onProgress?.(i + 1, res.assets.length);
   }
-  return { items, skipped };
+  return { items, skipped, needSetup };
 }
 
 // One photo for the home-screen background (a little larger and portrait-friendly).

@@ -54,3 +54,11 @@ add several photos at once (up to 20 per pick), and delete.
 2. On each phone: Memories tab > type the same secret word once.
 3. Home > "Set a background photo" picks the background. It is stored privately and shown on both phones.
 Limits: 200 photos per album are shown; photos are shrunk to about 1280 px (originals stay in Google Photos).
+
+## Videos (Cloudinary, free plan)
+1. Create a free account at cloudinary.com. On the dashboard copy the **Cloud name**.
+2. Settings (gear) > Upload > Upload presets > Add upload preset: **Signing mode = Unsigned**, folder `jiya`
+   (optional but tidy), allowed formats `mp4,mov,webm,m4v,3gp`. Save and copy the preset **name**.
+3. Put both in `src/config.js` (`cloudinary`), commit, and the apps rebuild.
+Free plan limit: 100 MB per video. Deleting a video in the app removes it from the album; the file stays in
+Cloudinary until you delete it there (Media Library).
