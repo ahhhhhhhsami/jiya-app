@@ -6,6 +6,7 @@ import { db, silentSignIn } from './firebase';
 import { MOCK, emit, fake, subs } from './memories';
 import { RTCPeerConnection, attachRemote, getMic, stopStream } from './rtc';
 import { otherOf } from './social';
+import { notifyOther } from './notify';
 
 const ref = () => doc(db, 'calls', 'live');
 const RING_SECONDS = 45;
@@ -127,6 +128,7 @@ export function useCall(enabled, me) {
         offer = JSON.stringify(p.localDescription);
       }
       await writeCall({ from: me, to: other, state: 'ringing', offer }, true);
+      notifyOther('call', me);
       ringTimer.current = setTimeout(() => {
         writeCall({ state: 'ended' }).catch(() => {});
         cleanup(`${other} didn't pick up. Try a phone call?`);

@@ -100,5 +100,14 @@ service cloud.firestore {
         && request.resource.data.offer.size() < 30000
         && (!('answer' in request.resource.data) || request.resource.data.answer.size() < 30000);
     }
+
+    // Push tokens: phones may write their own, nobody can read them (only the Worker can).
+    match /tokens/{name} {
+      allow create, update: if isMember()
+        && name in ['Sami', 'Jiya']
+        && request.resource.data.keys().hasOnly(['android', 'web'])
+        && (!('android' in request.resource.data) || request.resource.data.android.size() < 500)
+        && (!('web' in request.resource.data) || request.resource.data.web.size() < 500);
+    }
   }
 }

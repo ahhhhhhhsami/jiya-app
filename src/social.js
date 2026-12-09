@@ -5,6 +5,7 @@ import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverT
 import { couple } from './config';
 import { db, silentSignIn } from './firebase';
 import { MOCK, emit, fake, subs } from './memories';
+import { notifyOther } from './notify';
 
 // ---------- which of us is holding this phone (chosen once, kept on the phone) ----------
 export function useMe() {
@@ -50,6 +51,7 @@ export async function addLetter({ title, body, from, unlockAt }) {
   }
   await silentSignIn();
   await addDoc(collection(db, 'letters'), { title, body, from, unlockAt: unlockAt || null, createdAt: serverTimestamp() });
+  if (!unlockAt) notifyOther('letter', from);
 }
 
 export async function markOpened(id) {
@@ -77,6 +79,7 @@ export async function sendPing(me) {
   }
   await silentSignIn();
   await setDoc(doc(db, 'pings', me), { at: serverTimestamp() });
+  notifyOther('heart', me);
 }
 
 // Shows the other person's latest heart until it is dismissed. Buzzes when one arrives while the app is open.

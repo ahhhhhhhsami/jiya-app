@@ -14,6 +14,7 @@ import { timeAgo } from './src/fmt';
 import { CallLayer, CallSheet } from './src/CallScreen';
 import { useCall } from './src/call';
 import { usePhones } from './src/phones';
+import { enablePush, pushGranted, pushSupported, refreshPush } from './src/push';
 import { km, mapsUrl, useLocations, useSharing } from './src/location';
 import { setBackground, useBackground, useMembership } from './src/memories';
 import { pickBackground } from './src/pickPhoto';
@@ -71,6 +72,17 @@ export default function App() {
   const call = useCall(unlocked, me);
   const numbers = usePhones(unlocked && !!me);
   const [calling, setCalling] = useState(false);
+  const [pushState, setPushState] = useState('hidden'); // hidden | ask | on | blocked
+  useEffect(() => {
+    if (!unlocked || !me) return;
+    (async () => {
+      if (!(await pushSupported())) return setPushState('hidden');
+      if (await pushGranted()) { setPushState('on'); refreshPush(me).catch(() => {}); } else setPushState('ask');
+    })();
+  }, [unlocked, me]);
+  const turnOnPush = async () => {
+    try { setPushState((await enablePush(me)) ? 'on' : 'blocked'); } catch { setPushState('blocked'); }
+  };
   const share = useSharing(unlocked, me);
   const locs = useLocations(unlocked && !!me);
   const [sent, setSent] = useState(0);
@@ -216,6 +228,12 @@ export default function App() {
           {unlocked && me ? (
             <Pressable style={s.heartBtn} onPress={sendHeart}>
               <Text style={s.heartBtnText}>{justSent ? 'Sent ♥' : `Thinking of ${otherOf(me)} ♥`}</Text>
+            </Pressable>
+          ) : null}
+
+          {unlocked && me && (pushState === 'ask' || pushState === 'blocked') ? (
+            <Pressable style={s.ghost} onPress={turnOnPush}>
+              <Text style={s.ghostText}>{pushState === 'blocked' ? 'Notifications blocked · try again' : 'Turn on notifications ♥'}</Text>
             </Pressable>
           ) : null}
 

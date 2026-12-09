@@ -1,9 +1,12 @@
 {
   "name": "jiya-app",
+  "main": "worker/index.js",
   "preview_urls": false,
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
   }
 }

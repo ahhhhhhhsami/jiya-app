@@ -76,3 +76,7 @@ iPhone web only updates while the app is open. Stored in `locations/{Sami|Jiya}`
 Home → "Call <name>": phone call (dials the number each person saved in-app, stored in `phones/`) or app call (WebRTC voice, signalled through `calls/live`).
 App calls ring only while the other app is open; push ringing and video are later steps. Add a TURN server to `iceServers` in `src/config.js` if calls fail on mobile data.
 Needs the `phones` and `calls/live` rules blocks.
+
+## Push notifications (in progress)
+`worker/index.js` sends pushes (needs secret `FCM_SERVICE_ACCOUNT`); `src/push*.js` registers phones in `tokens/`.
+Still to set: `pushApi` and `vapidKey` in `src/config.js`, `google-services.json` + `android.googleServicesFile` in app.json. The button stays hidden until then.

@@ -1,0 +1,93 @@
+// Sends push notifications for Jiya's app. Runs on the same Cloudflare Worker as the website.
+// Needs the secret FCM_SERVICE_ACCOUNT (Firebase service-account JSON).
+
+const enc = new TextEncoder();
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromB64url = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type' } });
+
+async function verifyIdToken(token, projectId) {
+  const [h, p, sig] = token.split('.');
+  const header = JSON.parse(new TextDecoder().decode(fromB64url(h)));
+  const payload = JSON.parse(new TextDecoder().decode(fromB64url(p)));
+  const now = Date.now() / 1000;
+  if (payload.aud !== projectId || payload.iss !== `https://securetoken.google.com/${projectId}` || payload.exp < now || !payload.sub) throw new Error('bad token');
+  const jwks = await (await fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com', { cf: { cacheTtl: 3600 } })).json();
+  const jwk = jwks.keys.find((k) => k.kid === header.kid);
+  if (!jwk) throw new Error('unknown key');
+  const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, fromB64url(sig), enc.encode(`${h}.${p}`));
+  if (!ok) throw new Error('bad signature');
+  return payload.sub;
+}
+
+async function accessToken(sa) {
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64url(enc.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
+  const body = b64url(enc.encode(JSON.stringify({
+    iss: sa.client_email, sub: sa.client_email, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600,
+    scope: 'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.messaging',
+  })));
+  const pem = sa.private_key.replace(/-----[^-]+-----/g, '').replace(/\s/g, '');
+  const key = await crypto.subtle.importKey('pkcs8', Uint8Array.from(atob(pem), (c) => c.charCodeAt(0)), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const sig = b64url(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(`${head}.${body}`)));
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${head}.${body}.${sig}`,
+  });
+  return (await r.json()).access_token;
+}
+
+const TEXT = {
+  call: (from) => ({ title: `📞 ${from} is calling`, body: 'Open the app to answer ♥', channel: 'calls' }),
+  heart: (from) => ({ title: `💗 ${from} is thinking of you`, body: 'Just a little heart for you', channel: 'hearts' }),
+  letter: (from) => ({ title: `💌 A new letter from ${from}`, body: 'Open our app to read it', channel: 'hearts' }),
+};
+
+async function handleNotify(request, env) {
+  const sa = JSON.parse(env.FCM_SERVICE_ACCOUNT);
+  const pid = sa.project_id;
+  const auth = request.headers.get('authorization') || '';
+  const uid = await verifyIdToken(auth.replace(/^Bearer /, ''), pid);
+  const { kind, from } = await request.json();
+  if (!TEXT[kind] || !['Sami', 'Jiya'].includes(from)) return json({ error: 'bad request' }, 400);
+  const target = from === 'Sami' ? 'Jiya' : 'Sami';
+
+  const at = await accessToken(sa);
+  const fs = `https://firestore.googleapis.com/v1/projects/${pid}/databases/(default)/documents`;
+  const H = { authorization: `Bearer ${at}` };
+  const member = await fetch(`${fs}/members/${uid}`, { headers: H });
+  if (!member.ok) return json({ error: 'not a member' }, 403);
+
+  const t = await fetch(`${fs}/tokens/${target}`, { headers: H });
+  if (!t.ok) return json({ sent: 0 });
+  const f = (await t.json()).fields || {};
+  const msg = TEXT[kind](from);
+  const url = new URL(request.url).origin;
+  const sends = [];
+  if (f.android?.stringValue) {
+    sends.push({ token: f.android.stringValue, notification: { title: msg.title, body: msg.body },
+      android: { priority: 'HIGH', ttl: kind === 'call' ? '45s' : '86400s', notification: { channel_id: msg.channel, sound: 'default' } } });
+  }
+  if (f.web?.stringValue) {
+    sends.push({ token: f.web.stringValue, notification: { title: msg.title, body: msg.body },
+      webpush: { headers: { Urgency: 'high', TTL: kind === 'call' ? '45' : '86400' }, fcm_options: { link: url } } });
+  }
+  const results = await Promise.all(sends.map((m) =>
+    fetch(`https://fcm.googleapis.com/v1/projects/${pid}/messages:send`, {
+      method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ message: m }),
+    }).then((r) => r.ok)));
+  return json({ sent: results.filter(Boolean).length });
+}
+
+export default {
+  async fetch(request, env) {
+    const { pathname } = new URL(request.url);
+    if (pathname === '/api/notify') {
+      if (request.method === 'OPTIONS') return json({});
+      if (request.method !== 'POST') return json({ error: 'POST only' }, 405);
+      try { return await handleNotify(request, env); } catch (e) { return json({ error: String(e.message || e) }, 401); }
+    }
+    return env.ASSETS.fetch(request);
+  },
+};

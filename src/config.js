@@ -58,3 +58,8 @@ export const cloudinary = { cloudName: 'intv60cb', uploadPreset: 'jiya_videos' }
 
 // Used for in-app calls. STUN is free; add a TURN server here if calls ever fail on mobile data.
 export const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+
+// Address of the Cloudflare Worker that sends push notifications (used by the Android app; the web app uses its own address).
+export const pushApi = 'https://CHANGE-ME.workers.dev';
+// Public web-push key from Firebase → Project settings → Cloud Messaging → Web configuration.
+export const vapidKey = 'CHANGE-ME';
