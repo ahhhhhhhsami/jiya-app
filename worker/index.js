@@ -89,21 +89,36 @@ async function handleSpotify(request, env) {
   if (!m.ok) return json({ error: 'not a member' }, 403);
   const q = (new URL(request.url).searchParams.get('q') || '').slice(0, 100).trim();
   if (!q) return json({ tracks: [] });
-  if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return json({ error: 'spotify not set up' }, 500);
-  const tr = await fetch('https://accounts.spotify.com/api/token', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded', authorization: `Basic ${btoa(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`)}` },
-    body: 'grant_type=client_credentials',
-  });
-  const token = (await tr.json()).access_token;
-  if (!token) return json({ error: `spotify login failed: ${tr.status}` }, 502);
-  const r = await fetch(`https://api.spotify.com/v1/search?type=track&limit=10&q=${encodeURIComponent(q)}`, { headers: { authorization: `Bearer ${token}` } });
-  if (!r.ok) return json({ error: `spotify search failed: ${r.status}` }, 502);
-  const d = await r.json();
-  const tracks = (d.tracks?.items || []).map((t) => ({
-    id: t.id, name: t.name, artist: t.artists.map((a) => a.name).join(', '),
-    cover: (t.album.images[1] || t.album.images[0] || {}).url || '', url: t.external_urls.spotify,
-  }));
+  const spotify = async () => {
+    if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return null;
+    const tr = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', authorization: `Basic ${btoa(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`)}` },
+      body: 'grant_type=client_credentials',
+    });
+    const token = (await tr.json().catch(() => ({}))).access_token;
+    if (!token) return null;
+    const r = await fetch(`https://api.spotify.com/v1/search?type=track&limit=10&q=${encodeURIComponent(q)}`, { headers: { authorization: `Bearer ${token}` } });
+    if (!r.ok) return null;
+    const d = await r.json();
+    return (d.tracks?.items || []).map((t) => ({
+      id: t.id, name: t.name, artist: t.artists.map((x) => x.name).join(', '),
+      cover: (t.album.images[1] || t.album.images[0] || {}).url || '', url: t.external_urls.spotify,
+    }));
+  };
+  // Fallback when Spotify refuses the developer key: Apple's free catalog for names and covers, Spotify search for playing.
+  const itunes = async () => {
+    const r = await fetch(`https://itunes.apple.com/search?media=music&entity=song&limit=10&term=${encodeURIComponent(q)}`);
+    if (!r.ok) return null;
+    const d = await r.json();
+    return (d.results || []).map((t) => ({
+      id: String(t.trackId), name: t.trackName, artist: t.artistName,
+      cover: (t.artworkUrl100 || '').replace('100x100', '300x300'),
+      url: `https://open.spotify.com/search/${encodeURIComponent(`${t.trackName} ${t.artistName}`)}`,
+    }));
+  };
+  const tracks = (await spotify().catch(() => null)) || (await itunes().catch(() => null));
+  if (!tracks) return json({ error: 'song search failed' }, 502);
   return json({ tracks });
 }
 
