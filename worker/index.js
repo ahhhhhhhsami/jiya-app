@@ -89,6 +89,7 @@ async function handleSpotify(request, env) {
   if (!m.ok) return json({ error: 'not a member' }, 403);
   const q = (new URL(request.url).searchParams.get('q') || '').slice(0, 100).trim();
   if (!q) return json({ tracks: [] });
+  const why = [];
   const spotify = async () => {
     if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return null;
     const tr = await fetch('https://accounts.spotify.com/api/token', {
@@ -97,9 +98,9 @@ async function handleSpotify(request, env) {
       body: 'grant_type=client_credentials',
     });
     const token = (await tr.json().catch(() => ({}))).access_token;
-    if (!token) return null;
+    if (!token) { why.push(`spotify login ${tr.status}`); return null; }
     const r = await fetch(`https://api.spotify.com/v1/search?type=track&limit=10&q=${encodeURIComponent(q)}`, { headers: { authorization: `Bearer ${token}` } });
-    if (!r.ok) return null;
+    if (!r.ok) { why.push(`spotify search ${r.status}`); return null; }
     const d = await r.json();
     return (d.tracks?.items || []).map((t) => ({
       id: t.id, name: t.name, artist: t.artists.map((x) => x.name).join(', '),
@@ -109,7 +110,7 @@ async function handleSpotify(request, env) {
   // Fallback when Spotify refuses the developer key: Apple's free catalog for names and covers, Spotify search for playing.
   const itunes = async () => {
     const r = await fetch(`https://itunes.apple.com/search?media=music&entity=song&limit=10&term=${encodeURIComponent(q)}`);
-    if (!r.ok) return null;
+    if (!r.ok) { why.push(`apple ${r.status}`); return null; }
     const d = await r.json();
     return (d.results || []).map((t) => ({
       id: String(t.trackId), name: t.trackName, artist: t.artistName,
@@ -117,8 +118,21 @@ async function handleSpotify(request, env) {
       url: `https://open.spotify.com/search/${encodeURIComponent(`${t.trackName} ${t.artistName}`)}`,
     }));
   };
-  const tracks = (await spotify().catch(() => null)) || (await itunes().catch(() => null));
-  if (!tracks) return json({ error: 'song search failed' }, 502);
+  const deezer = async () => {
+    const r = await fetch(`https://api.deezer.com/search?limit=10&q=${encodeURIComponent(q)}`);
+    if (!r.ok) { why.push(`deezer ${r.status}`); return null; }
+    const d = await r.json();
+    if (!d.data) { why.push('deezer empty'); return null; }
+    return d.data.map((t) => ({
+      id: String(t.id), name: t.title, artist: t.artist?.name || '',
+      cover: t.album?.cover_medium || '',
+      url: `https://open.spotify.com/search/${encodeURIComponent(`${t.title} ${t.artist?.name || ''}`)}`,
+    }));
+  };
+  const tracks = (await spotify().catch((e) => { why.push(`spotify ${e.message}`); return null; }))
+    || (await itunes().catch((e) => { why.push(`apple ${e.message}`); return null; }))
+    || (await deezer().catch((e) => { why.push(`deezer ${e.message}`); return null; }));
+  if (!tracks) return json({ error: `song search failed: ${why.join(', ')}` }, 502);
   return json({ tracks });
 }
 
