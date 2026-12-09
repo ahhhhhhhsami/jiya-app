@@ -9,6 +9,7 @@ import { useContent } from './src/useContent';
 import { checkForUpdate, downloadAndInstall } from './src/updater';
 import MemoriesScreen from './src/MemoriesScreen';
 import LettersScreen from './src/LettersScreen';
+import SongsScreen from './src/SongsScreen';
 import { otherOf, sendPing, useIncomingPing, useMe } from './src/social';
 import { timeAgo } from './src/fmt';
 import { CallLayer, CallSheet } from './src/CallScreen';
@@ -145,6 +146,8 @@ export default function App() {
         )}
         {tab === 'memories' ? (
           <MemoriesScreen member={member} />
+        ) : tab === 'songs' ? (
+          <SongsScreen member={member} me={me} />
         ) : tab === 'letters' ? (
           <LettersScreen member={member} me={me} />
         ) : (
@@ -251,7 +254,7 @@ export default function App() {
         )}
 
         <View style={s.tabs}>
-          {[['home', 'Home'], ['memories', 'Memories'], ['letters', 'Letters']].map(([k, label]) => (
+          {[['home', 'Home'], ['memories', 'Memories'], ['letters', 'Letters'], ['songs', 'Songs']].map(([k, label]) => (
             <Pressable key={k} style={s.tab} onPress={() => setTab(k)}>
               <Text style={[s.tabText, tab === k && s.tabOn]}>{label}</Text>
             </Pressable>

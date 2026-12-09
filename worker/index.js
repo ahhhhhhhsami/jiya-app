@@ -41,6 +41,7 @@ async function accessToken(sa) {
 const TEXT = {
   call: (from) => ({ title: `📞 ${from} is calling`, body: 'Open the app to answer ♥', channel: 'calls' }),
   heart: (from) => ({ title: `💗 ${from} is thinking of you`, body: 'Just a little heart for you', channel: 'hearts' }),
+  song: (from) => ({ title: `🎵 ${from} sent you a song`, body: 'Open our app to listen ♥', channel: 'hearts' }),
   letter: (from) => ({ title: `💌 A new letter from ${from}`, body: 'Open our app to read it', channel: 'hearts' }),
 };
 
@@ -80,6 +81,32 @@ async function handleNotify(request, env) {
   return json({ sent: results.filter(Boolean).length });
 }
 
+async function handleSpotify(request, env) {
+  const sa = JSON.parse(env.FCM_SERVICE_ACCOUNT);
+  const uid = await verifyIdToken((request.headers.get('authorization') || '').replace(/^Bearer /, ''), sa.project_id);
+  const at = await accessToken(sa);
+  const m = await fetch(`https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents/members/${uid}`, { headers: { authorization: `Bearer ${at}` } });
+  if (!m.ok) return json({ error: 'not a member' }, 403);
+  const q = (new URL(request.url).searchParams.get('q') || '').slice(0, 100).trim();
+  if (!q) return json({ tracks: [] });
+  if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return json({ error: 'spotify not set up' }, 500);
+  const tr = await fetch('https://accounts.spotify.com/api/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', authorization: `Basic ${btoa(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`)}` },
+    body: 'grant_type=client_credentials',
+  });
+  const token = (await tr.json()).access_token;
+  if (!token) return json({ error: 'spotify login failed' }, 502);
+  const r = await fetch(`https://api.spotify.com/v1/search?type=track&limit=10&q=${encodeURIComponent(q)}`, { headers: { authorization: `Bearer ${token}` } });
+  if (!r.ok) return json({ error: 'spotify search failed' }, 502);
+  const d = await r.json();
+  const tracks = (d.tracks?.items || []).map((t) => ({
+    id: t.id, name: t.name, artist: t.artists.map((a) => a.name).join(', '),
+    cover: (t.album.images[1] || t.album.images[0] || {}).url || '', url: t.external_urls.spotify,
+  }));
+  return json({ tracks });
+}
+
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
@@ -87,6 +114,10 @@ export default {
       if (request.method === 'OPTIONS') return json({});
       if (request.method !== 'POST') return json({ error: 'POST only' }, 405);
       try { return await handleNotify(request, env); } catch (e) { return json({ error: String(e.message || e) }, 401); }
+    }
+    if (pathname === '/api/spotify') {
+      if (request.method === 'OPTIONS') return json({});
+      try { return await handleSpotify(request, env); } catch (e) { return json({ error: String(e.message || e) }, 401); }
     }
     return env.ASSETS.fetch(request);
   },

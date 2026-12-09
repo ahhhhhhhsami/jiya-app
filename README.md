@@ -80,3 +80,6 @@ Needs the `phones` and `calls/live` rules blocks.
 ## Push notifications (in progress)
 `worker/index.js` sends pushes (needs secret `FCM_SERVICE_ACCOUNT`); `src/push*.js` registers phones in `tokens/`.
 Still to set: `pushApi` and `vapidKey` in `src/config.js`, `google-services.json` + `android.googleServicesFile` in app.json. The button stays hidden until then.
+
+## Songs
+"Songs" tab: search Spotify through the Worker (`/api/spotify`, secrets SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET), send a song with a note, newest 20 kept in `songs/`. Needs the `songs` rules block.

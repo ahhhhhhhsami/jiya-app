@@ -4,6 +4,14 @@ import { pushApi } from './config';
 import { silentSignIn } from './firebase';
 
 // Tells the Worker to push a notification to the other person. Never blocks or breaks the feature that calls it.
+export async function apiGet(path) {
+  const user = await silentSignIn();
+  const base = Platform.OS === 'web' ? '' : pushApi;
+  const r = await fetch(`${base}${path}`, { headers: { authorization: `Bearer ${await user.getIdToken()}` } });
+  if (!r.ok) throw new Error(String(r.status));
+  return r.json();
+}
+
 export async function notifyOther(kind, me) {
   if (MOCK || !me || pushApi.includes('CHANGE-ME') && Platform.OS !== 'web') return;
   try {

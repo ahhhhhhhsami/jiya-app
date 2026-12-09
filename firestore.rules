@@ -109,5 +109,15 @@ service cloud.firestore {
         && (!('android' in request.resource.data) || request.resource.data.android.size() < 500)
         && (!('web' in request.resource.data) || request.resource.data.web.size() < 500);
     }
+
+    match /songs/{id} {
+      allow read, delete: if isMember();
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['by', 'trackId', 'name', 'artist', 'cover', 'url', 'note', 'createdAt'])
+        && request.resource.data.by in ['Sami', 'Jiya']
+        && request.resource.data.name.size() <= 200 && request.resource.data.artist.size() <= 200
+        && request.resource.data.url.size() <= 300 && request.resource.data.cover.size() <= 300
+        && request.resource.data.note.size() <= 200;
+    }
   }
 }
