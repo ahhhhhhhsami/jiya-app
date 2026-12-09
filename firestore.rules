@@ -81,5 +81,24 @@ service cloud.firestore {
         && request.resource.data.lat is number && request.resource.data.lng is number
         && request.resource.data.at == request.time;
     }
+
+    match /phones/{name} {
+      allow read: if isMember();
+      allow create, update: if isMember()
+        && name in ['Sami', 'Jiya']
+        && request.resource.data.keys().hasOnly(['number'])
+        && request.resource.data.number is string && request.resource.data.number.size() <= 24;
+    }
+
+    match /calls/live {
+      allow read: if isMember();
+      allow create, update: if isMember()
+        && request.resource.data.keys().hasOnly(['from', 'to', 'state', 'offer', 'answer', 'at'])
+        && request.resource.data.from in ['Sami', 'Jiya']
+        && request.resource.data.to in ['Sami', 'Jiya']
+        && request.resource.data.state in ['ringing', 'accepted', 'declined', 'ended']
+        && request.resource.data.offer.size() < 30000
+        && (!('answer' in request.resource.data) || request.resource.data.answer.size() < 30000);
+    }
   }
 }

@@ -11,6 +11,9 @@ import MemoriesScreen from './src/MemoriesScreen';
 import LettersScreen from './src/LettersScreen';
 import { otherOf, sendPing, useIncomingPing, useMe } from './src/social';
 import { timeAgo } from './src/fmt';
+import { CallLayer, CallSheet } from './src/CallScreen';
+import { useCall } from './src/call';
+import { usePhones } from './src/phones';
 import { km, mapsUrl, useLocations, useSharing } from './src/location';
 import { setBackground, useBackground, useMembership } from './src/memories';
 import { pickBackground } from './src/pickPhoto';
@@ -65,6 +68,9 @@ export default function App() {
   const bg = useBackground(unlocked);
   const { me, choose } = useMe();
   const { ping, dismiss } = useIncomingPing(unlocked, me);
+  const call = useCall(unlocked, me);
+  const numbers = usePhones(unlocked && !!me);
+  const [calling, setCalling] = useState(false);
   const share = useSharing(unlocked, me);
   const locs = useLocations(unlocked && !!me);
   const [sent, setSent] = useState(0);
@@ -201,6 +207,13 @@ export default function App() {
           ) : null}
 
           {unlocked && me ? (
+            <Pressable style={s.callBtn} onPress={() => setCalling(true)}>
+              <Text style={s.callBtnText}>Call {otherOf(me)}</Text>
+            </Pressable>
+          ) : null}
+          {call.note ? <Text style={s.hint}>{call.note}</Text> : null}
+
+          {unlocked && me ? (
             <Pressable style={s.heartBtn} onPress={sendHeart}>
               <Text style={s.heartBtnText}>{justSent ? 'Sent ♥' : `Thinking of ${otherOf(me)} ♥`}</Text>
             </Pressable>
@@ -226,6 +239,9 @@ export default function App() {
             </Pressable>
           ))}
         </View>
+
+        {calling && me ? <CallSheet me={me} other={otherOf(me)} numbers={numbers} call={call} onClose={() => setCalling(false)} /> : null}
+        {unlocked && me ? <CallLayer call={call} /> : null}
 
         <Modal visible={unlocked && me === null} transparent animationType="fade">
           <View style={s.overlay}>
@@ -292,6 +308,8 @@ const s = StyleSheet.create({
   banner: { backgroundColor: C.wine, borderColor: C.rose, borderWidth: 1, margin: 12, borderRadius: 16, padding: 14, alignItems: 'center' },
   bannerText: { color: '#fff', fontSize: 16 },
   bannerSub: { color: C.muted, fontSize: 11, marginTop: 2 },
+  callBtn: { borderColor: C.gold, borderWidth: 1, borderRadius: 999, paddingVertical: 16, alignItems: 'center' },
+  callBtnText: { color: C.gold, fontSize: 17, letterSpacing: 0.5 },
   heartBtn: { backgroundColor: C.wine, borderColor: C.rose, borderWidth: 1, borderRadius: 999, paddingVertical: 16, alignItems: 'center' },
   heartBtnText: { color: '#fff', fontSize: 17, letterSpacing: 0.5 },
   tabs: { flexDirection: 'row', borderTopColor: C.border, borderTopWidth: 1, backgroundColor: 'rgba(8,3,10,0.88)' },

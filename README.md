@@ -71,3 +71,8 @@ The heart shows live when the other phone has the app open (and the next time it
 ## Location
 Opt-in per phone ("Share my location" on Home). Android updates about every 15 min in the background (foreground-service notification, needs "Allow all the time").
 iPhone web only updates while the app is open. Stored in `locations/{Sami|Jiya}`; needs the `locations` rules block.
+
+## Calls
+Home → "Call <name>": phone call (dials the number each person saved in-app, stored in `phones/`) or app call (WebRTC voice, signalled through `calls/live`).
+App calls ring only while the other app is open; push ringing and video are later steps. Add a TURN server to `iceServers` in `src/config.js` if calls fail on mobile data.
+Needs the `phones` and `calls/live` rules blocks.

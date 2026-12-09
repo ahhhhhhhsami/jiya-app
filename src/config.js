@@ -55,3 +55,6 @@ export const updates = { repo: 'ahhhhhhhsami/jiya-app' };
 // Videos are stored on Cloudinary (free plan). Fill these in after creating the account:
 // cloudName = shown on the Cloudinary dashboard; uploadPreset = an UNSIGNED upload preset's name.
 export const cloudinary = { cloudName: 'intv60cb', uploadPreset: 'jiya_videos' };
+
+// Used for in-app calls. STUN is free; add a TURN server here if calls ever fail on mobile data.
+export const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];

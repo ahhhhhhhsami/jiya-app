@@ -48,6 +48,13 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
+      ],
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "microphonePermission": "Talk to your love in the app.",
+          "cameraPermission": "Video calls with your love."
+        }
       ]
     ]
   }
