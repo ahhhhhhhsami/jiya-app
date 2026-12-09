@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "730344000073",
+    "project_id": "jiya-app-ba523",
+    "storage_bucket": "jiya-app-ba523.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:730344000073:android:497368d164138c713d0d98",
+        "android_client_info": {
+          "package_name": "com.sami.jiya"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA9I7J2WXwUWgh-NTNIz9fb2ElDckbkPy0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

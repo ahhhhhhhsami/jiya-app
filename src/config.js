@@ -62,4 +62,4 @@ export const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.
 // Address of the Cloudflare Worker that sends push notifications (used by the Android app; the web app uses its own address).
 export const pushApi = 'https://CHANGE-ME.workers.dev';
 // Public web-push key from Firebase → Project settings → Cloud Messaging → Web configuration.
-export const vapidKey = 'CHANGE-ME';
+export const vapidKey = 'BOVjvROQTnycIgGesTWKKXjSMoPoSTs-ORb70jZ50fnO-uhyT7lF6ZjVryBYe_c4y2E1ln71Os003Z3gHQPz-As';
