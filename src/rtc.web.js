@@ -1,5 +1,5 @@
 export const RTCPeerConnection = typeof window !== 'undefined' ? window.RTCPeerConnection || window.webkitRTCPeerConnection : undefined;
-export const getMic = () => navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+export const getMedia = (video) => navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: 'user' } : false });
 let el;
 export const attachRemote = (stream) => {
   if (!el) {

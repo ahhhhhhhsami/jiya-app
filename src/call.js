@@ -4,7 +4,7 @@ import { doc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/fi
 import { iceServers } from './config';
 import { db, silentSignIn } from './firebase';
 import { MOCK, emit, fake, subs } from './memories';
-import { RTCPeerConnection, attachRemote, getMic, stopStream } from './rtc';
+import { RTCPeerConnection, attachRemote, getMedia, stopStream } from './rtc';
 import { otherOf } from './social';
 import { notifyOther } from './notify';
 
@@ -35,6 +35,10 @@ export function useCall(enabled, me) {
   const [muted, setMuted] = useState(false);
   const [secs, setSecs] = useState(0);
   const [note, setNote] = useState('');
+  const [video, setVideo] = useState(false);
+  const [camOff, setCamOff] = useState(false);
+  const [local, setLocal] = useState(null);
+  const [remote, setRemote] = useState(null);
   const other = me ? otherOf(me) : null;
   const phaseRef = useRef('idle');
   const pc = useRef(null);
@@ -55,18 +59,28 @@ export function useCall(enabled, me) {
     offerRef.current = null;
     answered.current = false;
     setMuted(false);
+    setCamOff(false);
+    setVideo(false);
+    setLocal(null);
+    setRemote(null);
     setSecs(0);
     setNote(message);
     go('idle');
     if (message) setTimeout(() => setNote(''), 4000);
   }, []);
 
-  const makePeer = useCallback(async () => {
+  const makePeer = useCallback(async (video) => {
     if (MOCK) return null;
-    stream.current = await getMic();
+    stream.current = await getMedia(video);
+    setLocal(stream.current);
     const p = new RTCPeerConnection({ iceServers });
     stream.current.getTracks().forEach((t) => p.addTrack(t, stream.current));
-    p.addEventListener('track', (e) => e.streams && e.streams[0] && attachRemote(e.streams[0]));
+    p.addEventListener('track', (e) => {
+      const r = e.streams && e.streams[0];
+      if (!r) return;
+      attachRemote(r);
+      setRemote(r);
+    });
     p.addEventListener('iceconnectionstatechange', () => {
       const st = p.iceConnectionState;
       if (st === 'connected' || st === 'completed') go('connected');
@@ -85,6 +99,7 @@ export function useCall(enabled, me) {
       const ph = phaseRef.current;
       if (d.to === me && d.state === 'ringing' && ph === 'idle' && age < RING_SECONDS + 15) {
         offerRef.current = d.offer;
+        setVideo(/m=video/.test(d.offer || ''));
         go('incoming');
         Vibration.vibrate([0, 800, 600], true);
         return;
@@ -115,15 +130,16 @@ export function useCall(enabled, me) {
     return () => clearInterval(t);
   }, [phase]);
 
-  const start = async () => {
+  const start = async (withVideo = false) => {
     if (!me || phaseRef.current !== 'idle') return;
     setNote('');
     try {
+      setVideo(withVideo);
       go('calling');
-      const p = await makePeer();
+      const p = await makePeer(withVideo);
       let offer = '';
       if (p) {
-        await p.setLocalDescription(await p.createOffer({ offerToReceiveAudio: true }));
+        await p.setLocalDescription(await p.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: withVideo }));
         await gathered(p);
         offer = JSON.stringify(p.localDescription);
       }
@@ -142,7 +158,7 @@ export function useCall(enabled, me) {
     if (phaseRef.current !== 'incoming') return;
     Vibration.cancel();
     try {
-      const p = await makePeer();
+      const p = await makePeer(/m=video/.test(offerRef.current || ''));
       let answer = '';
       if (p) {
         await p.setRemoteDescription(JSON.parse(offerRef.current));
@@ -172,5 +188,15 @@ export function useCall(enabled, me) {
     stream.current && stream.current.getAudioTracks().forEach((t) => { t.enabled = !next; });
   };
 
-  return { phase, other, muted, secs, note, start, accept, decline, hangUp, toggleMute };
+  const toggleCam = () => {
+    const next = !camOff;
+    setCamOff(next);
+    stream.current && stream.current.getVideoTracks().forEach((t) => { t.enabled = !next; });
+  };
+  const flip = () => {
+    const t = stream.current && stream.current.getVideoTracks()[0];
+    if (t && t._switchCamera) t._switchCamera();
+  };
+
+  return { phase, other, muted, secs, note, video, camOff, local, remote, start, accept, decline, hangUp, toggleMute, toggleCam, flip };
 }

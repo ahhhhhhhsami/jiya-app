@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Linking, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import VideoSurface from './VideoSurface';
 import { notify } from './fmt';
 import { savePhone } from './phones';
 import { C } from './theme';
@@ -12,7 +13,8 @@ export function CallSheet({ me, other, numbers, call, onClose }) {
     Linking.openURL(`tel:${theirs}`);
     onClose();
   };
-  const app = () => { onClose(); call.start(); };
+  const app = () => { onClose(); call.start(false); };
+  const vid = () => { onClose(); call.start(true); };
   const save = () => (mine.replace(/\D/g, '').length >= 7 ? savePhone(me, mine).catch(() => notify("Couldn't save the number.")) : notify('Type a full number with country code, like +92300…'));
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
@@ -25,6 +27,10 @@ export function CallSheet({ me, other, numbers, call, onClose }) {
           </Pressable>
           <Pressable style={s.btn} onPress={app}>
             <Text style={s.btnText}>🎙  App call</Text>
+            <Text style={s.sub}>Free, over the internet · {other} needs the app open</Text>
+          </Pressable>
+          <Pressable style={s.btn} onPress={vid}>
+            <Text style={s.btnText}>🎥  Video call</Text>
             <Text style={s.sub}>Free, over the internet · {other} needs the app open</Text>
           </Pressable>
           {!numbers[me] && (
@@ -44,13 +50,20 @@ export function CallSheet({ me, other, numbers, call, onClose }) {
 const mmss = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 
 export function CallLayer({ call }) {
-  const { phase, other, muted, secs } = call;
+  const { phase, other, muted, secs, video, camOff } = call;
+  const showVideo = video && phase === 'connected';
   return (
     <Modal visible={phase !== 'idle'} animationType="fade" onRequestClose={() => {}}>
       <View style={s.full}>
+        {showVideo && (
+          <>
+            <VideoSurface stream={call.remote} style={StyleSheet.absoluteFill} />
+            {!camOff && <VideoSurface stream={call.local} mirror front style={s.pip} />}
+          </>
+        )}
         <Text style={s.name}>{other}</Text>
         <Text style={s.status}>
-          {phase === 'calling' ? 'Calling…' : phase === 'incoming' ? 'is calling you ♥' : mmss(secs)}
+          {phase === 'calling' ? 'Calling…' : phase === 'incoming' ? (video ? 'is video calling you ♥' : 'is calling you ♥') : mmss(secs)}
         </Text>
         <View style={s.row}>
           {phase === 'incoming' ? (
@@ -60,6 +73,11 @@ export function CallLayer({ call }) {
             </>
           ) : (
             <>
+              {showVideo && (
+                <Pressable style={[s.round, { backgroundColor: camOff ? C.gold : '#2a2030' }]} onPress={call.toggleCam}>
+                  <Text style={[s.rt, camOff && { color: '#000' }]}>{camOff ? 'Cam on' : 'Cam off'}</Text>
+                </Pressable>
+              )}
               {phase === 'connected' && (
                 <Pressable style={[s.round, { backgroundColor: muted ? C.gold : '#2a2030' }]} onPress={call.toggleMute}>
                   <Text style={[s.rt, muted && { color: '#000' }]}>{muted ? 'Unmute' : 'Mute'}</Text>
@@ -87,7 +105,8 @@ const s = StyleSheet.create({
   full: { flex: 1, backgroundColor: '#08030a', alignItems: 'center', justifyContent: 'center', gap: 14 },
   name: { color: '#fff', fontSize: 44, fontFamily: 'serif' },
   status: { color: C.gold, fontSize: 20, letterSpacing: 1 },
-  row: { flexDirection: 'row', gap: 28, marginTop: 60 },
-  round: { width: 96, height: 96, borderRadius: 48, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', gap: 18, marginTop: 60 },
+  pip: { position: 'absolute', top: 50, right: 16, width: 110, height: 150, borderRadius: 14, overflow: 'hidden', zIndex: 5 },
+  round: { width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center' },
   rt: { color: '#fff', fontSize: 15, fontWeight: '600' },
 });
