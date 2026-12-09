@@ -37,6 +37,8 @@ export function useCall(enabled, me) {
   const [note, setNote] = useState('');
   const [video, setVideo] = useState(false);
   const [camOff, setCamOff] = useState(false);
+  const [reactions, setReactions] = useState([]);
+  const dc = useRef(null);
   const [local, setLocal] = useState(null);
   const [remote, setRemote] = useState(null);
   const other = me ? otherOf(me) : null;
@@ -58,6 +60,9 @@ export function useCall(enabled, me) {
     stream.current = null;
     offerRef.current = null;
     answered.current = false;
+    try { dc.current && dc.current.close(); } catch { /* closed */ }
+    dc.current = null;
+    setReactions([]);
     setMuted(false);
     setCamOff(false);
     setVideo(false);
@@ -69,7 +74,13 @@ export function useCall(enabled, me) {
     if (message) setTimeout(() => setNote(''), 4000);
   }, []);
 
-  const makePeer = useCallback(async (video) => {
+  const addReaction = useCallback((emoji) => {
+    const r = { id: `${Date.now()}${Math.random()}`, emoji: String(emoji).slice(0, 4) };
+    setReactions((x) => [...x.slice(-6), r]);
+    setTimeout(() => setReactions((x) => x.filter((y) => y.id !== r.id)), 3000);
+  }, []);
+
+  const makePeer = useCallback(async (video, caller) => {
     if (MOCK) return null;
     stream.current = await getMedia(video);
     setLocal(stream.current);
@@ -86,9 +97,15 @@ export function useCall(enabled, me) {
       if (st === 'connected' || st === 'completed') go('connected');
       if (st === 'failed') { writeCall({ state: 'ended' }).catch(() => {}); cleanup("The call couldn't connect. Try again, or use a phone call."); }
     });
+    const wire = (ch) => {
+      dc.current = ch;
+      ch.addEventListener('message', (e) => addReaction(e.data));
+    };
+    if (caller) wire(p.createDataChannel('fx'));
+    else p.addEventListener('datachannel', (e) => wire(e.channel));
     pc.current = p;
     return p;
-  }, [cleanup]);
+  }, [cleanup, addReaction]);
 
   // Listen for calls to and from this phone.
   useEffect(() => {
@@ -136,7 +153,7 @@ export function useCall(enabled, me) {
     try {
       setVideo(withVideo);
       go('calling');
-      const p = await makePeer(withVideo);
+      const p = await makePeer(withVideo, true);
       let offer = '';
       if (p) {
         await p.setLocalDescription(await p.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: withVideo }));
@@ -158,7 +175,7 @@ export function useCall(enabled, me) {
     if (phaseRef.current !== 'incoming') return;
     Vibration.cancel();
     try {
-      const p = await makePeer(/m=video/.test(offerRef.current || ''));
+      const p = await makePeer(/m=video/.test(offerRef.current || ''), false);
       let answer = '';
       if (p) {
         await p.setRemoteDescription(JSON.parse(offerRef.current));
@@ -193,10 +210,14 @@ export function useCall(enabled, me) {
     setCamOff(next);
     stream.current && stream.current.getVideoTracks().forEach((t) => { t.enabled = !next; });
   };
+  const sendReaction = (emoji) => {
+    addReaction(emoji);
+    try { dc.current && dc.current.readyState === 'open' && dc.current.send(emoji); } catch { /* not open yet */ }
+  };
   const flip = () => {
     const t = stream.current && stream.current.getVideoTracks()[0];
     if (t && t._switchCamera) t._switchCamera();
   };
 
-  return { phase, other, muted, secs, note, video, camOff, local, remote, start, accept, decline, hangUp, toggleMute, toggleCam, flip };
+  return { phase, other, muted, secs, note, video, camOff, local, remote, reactions, sendReaction, start, accept, decline, hangUp, toggleMute, toggleCam, flip };
 }
