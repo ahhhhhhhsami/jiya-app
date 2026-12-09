@@ -66,7 +66,7 @@ function Add({ me, onClose }) {
     if (q.trim().length < 2) { setResults([]); return undefined; }
     setBusy(true);
     const t = setTimeout(() => {
-      searchSongs(q.trim()).then(setResults).catch(() => { setResults([]); notify("Couldn't search. Check the internet."); }).finally(() => setBusy(false));
+      searchSongs(q.trim()).then(setResults).catch((e) => { setResults([]); notify(`Couldn't search (${e.message || 'no connection'}).`); }).finally(() => setBusy(false));
     }, 450);
     return () => clearTimeout(t);
   }, [q]);

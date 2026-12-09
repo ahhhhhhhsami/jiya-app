@@ -96,9 +96,9 @@ async function handleSpotify(request, env) {
     body: 'grant_type=client_credentials',
   });
   const token = (await tr.json()).access_token;
-  if (!token) return json({ error: 'spotify login failed' }, 502);
+  if (!token) return json({ error: `spotify login failed: ${tr.status}` }, 502);
   const r = await fetch(`https://api.spotify.com/v1/search?type=track&limit=10&q=${encodeURIComponent(q)}`, { headers: { authorization: `Bearer ${token}` } });
-  if (!r.ok) return json({ error: 'spotify search failed' }, 502);
+  if (!r.ok) return json({ error: `spotify search failed: ${r.status}` }, 502);
   const d = await r.json();
   const tracks = (d.tracks?.items || []).map((t) => ({
     id: t.id, name: t.name, artist: t.artists.map((a) => a.name).join(', '),

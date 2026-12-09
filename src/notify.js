@@ -8,8 +8,9 @@ export async function apiGet(path) {
   const user = await silentSignIn();
   const base = Platform.OS === 'web' ? '' : pushApi;
   const r = await fetch(`${base}${path}`, { headers: { authorization: `Bearer ${await user.getIdToken()}` } });
-  if (!r.ok) throw new Error(String(r.status));
-  return r.json();
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`${r.status} ${body.error || ''}`.trim());
+  return body;
 }
 
 export async function notifyOther(kind, me) {
