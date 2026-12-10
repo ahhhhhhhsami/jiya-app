@@ -96,7 +96,7 @@ export function CallLayer({ call }) {
         {showVideo && (
           <View style={s.bar}>
             {Object.entries(FILTERS).map(([k, v]) => (
-              <Pressable key={k} onPress={() => setLook(k)} style={[s.chip, look === k && s.chipOn]}><Text style={[s.chipText, look === k && { color: '#000' }]}>{v.label}</Text></Pressable>
+              <Pressable key={k} onPress={() => setLook(k)} style={[s.chip, look === k && s.chipOn]}><Text style={[s.chipText, look === k && { color: C.onAccent }]}>{v.label}</Text></Pressable>
             ))}
           </View>
         )}
@@ -110,12 +110,12 @@ export function CallLayer({ call }) {
             <>
               {showVideo && (
                 <Pressable style={[s.round, { backgroundColor: camOff ? C.gold : '#2a2030' }]} onPress={call.toggleCam}>
-                  <Text style={[s.rt, camOff && { color: '#000' }]}>{camOff ? 'Cam on' : 'Cam off'}</Text>
+                  <Text style={[s.rt, camOff && { color: C.onAccent }]}>{camOff ? 'Cam on' : 'Cam off'}</Text>
                 </Pressable>
               )}
               {phase === 'connected' && (
                 <Pressable style={[s.round, { backgroundColor: muted ? C.gold : '#2a2030' }]} onPress={call.toggleMute}>
-                  <Text style={[s.rt, muted && { color: '#000' }]}>{muted ? 'Unmute' : 'Mute'}</Text>
+                  <Text style={[s.rt, muted && { color: C.onAccent }]}>{muted ? 'Unmute' : 'Mute'}</Text>
                 </Pressable>
               )}
               <Pressable style={[s.round, { backgroundColor: '#b3263e' }]} onPress={call.hangUp}><Text style={s.rt}>End</Text></Pressable>
@@ -130,7 +130,7 @@ export function CallLayer({ call }) {
 const s = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(5,2,6,0.88)', justifyContent: 'center', padding: 24 },
   sheet: { backgroundColor: C.solid, borderColor: C.border, borderWidth: 1, borderRadius: 24, padding: 22, gap: 14 },
-  h: { color: '#fff', fontSize: 24, fontFamily: 'serif', textAlign: 'center' },
+  h: { color: '#fff', fontSize: 24, textAlign: 'center' },
   btn: { borderColor: C.gold, borderWidth: 1, borderRadius: 18, padding: 16, gap: 4, alignItems: 'center' },
   btnText: { color: C.gold, fontSize: 18 },
   sub: { color: C.muted, fontSize: 12, textAlign: 'center' },
@@ -138,14 +138,14 @@ const s = StyleSheet.create({
   link: { color: C.gold, textAlign: 'center', padding: 4 },
   close: { color: C.muted, textAlign: 'center', padding: 6 },
   full: { flex: 1, backgroundColor: '#08030a', alignItems: 'center', justifyContent: 'center', gap: 14 },
-  name: { color: '#fff', fontSize: 44, fontFamily: 'serif' },
+  name: { color: '#fff', fontSize: 44, },
   status: { color: C.gold, fontSize: 20, letterSpacing: 1 },
   row: { flexDirection: 'row', gap: 18, marginTop: 60 },
   floatBox: { position: 'absolute', bottom: 290, left: 0, right: 0, alignItems: 'center', height: 240, justifyContent: 'flex-end', zIndex: 6 },
   floaty: { position: 'absolute', bottom: 0, fontSize: 44 },
   bar: { flexDirection: 'row', gap: 10, marginTop: 14, zIndex: 7, flexWrap: 'wrap', justifyContent: 'center', paddingHorizontal: 12 },
   emoji: { fontSize: 32, padding: 4 },
-  chip: { borderColor: C.gold, borderWidth: 1, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12, backgroundColor: 'rgba(8,3,10,0.6)' },
+  chip: { borderColor: C.gold, borderWidth: 1, borderRadius: 14, paddingVertical: 6, paddingHorizontal: 12, backgroundColor: 'rgba(8,3,10,0.6)' },
   chipOn: { backgroundColor: C.gold },
   chipText: { color: C.gold, fontSize: 13 },
   pip: { position: 'absolute', top: 50, right: 16, width: 110, height: 150, borderRadius: 14, overflow: 'hidden', zIndex: 5 },

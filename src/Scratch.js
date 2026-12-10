@@ -64,9 +64,9 @@ export default function Scratch({ text, onRevealed, height = 240 }) {
 const s = StyleSheet.create({
   card: { borderRadius: 22, overflow: 'hidden', borderColor: C.border, borderWidth: 1, backgroundColor: C.solid, alignSelf: 'stretch' },
   under: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 22 },
-  text: { color: '#fff', fontSize: 21, lineHeight: 31, fontFamily: 'serif', textAlign: 'center' },
+  text: { color: '#fff', fontSize: 21, lineHeight: 31, textAlign: 'center' },
   grid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { width: `${100 / COLS}%`, height: `${100 / ROWS}%`, backgroundColor: '#b8913f', borderColor: '#caa352', borderWidth: StyleSheet.hairlineWidth },
+  cell: { width: `${100 / COLS}%`, height: `${100 / ROWS}%`, backgroundColor: '#b8426a', borderColor: '#c9557b', borderWidth: StyleSheet.hairlineWidth },
   hintBox: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-  hint: { color: 'rgba(40,20,5,0.75)', fontSize: 18, letterSpacing: 2 },
+  hint: { color: 'rgba(255,255,255,0.8)', fontSize: 18, letterSpacing: 2 },
 });

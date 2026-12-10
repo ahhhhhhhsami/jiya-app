@@ -93,3 +93,6 @@ Quotes live privately in `spicy/` (with a `for` tag), sends in `sent/`, saved on
 
 ## Chat media
 `+` in chat: photos/videos (Cloudinary, same preset as album videos) and a built-in sticker pack. Optimized by default (photos shrunk to 1600 px, videos streamed as light H.264); "Original quality" sends the file untouched (10 MB photo / 100 MB video limits). Needs the updated `chat` rules block.
+
+## Look
+Modern dark theme (`src/theme.js`): near-black surfaces with one rose accent, Feather icons (`@expo/vector-icons`), bottom tab bar, tile-based Home, settings sheet. The background photo shows only on Home, dimmed.

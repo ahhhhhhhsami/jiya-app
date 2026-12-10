@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { Feather } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { couple, fallbackQuotes } from './src/config';
 import { daysTogether, daysToAnniversary, quoteOfTheDay } from './src/dates';
@@ -65,6 +66,37 @@ function useUpdate() {
   return { visible: !!update && !later, state, install, dismiss: () => setLater(true) };
 }
 
+const greeting = (d) => {
+  const h = d.getHours();
+  return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+};
+
+function Tile({ icon, title, sub, onPress, badge }) {
+  return (
+    <Pressable style={({ pressed }) => [s.tile, pressed && { opacity: 0.8 }]} onPress={onPress}>
+      <View style={s.tileIcon}>
+        <Feather name={icon} size={20} color={C.gold} />
+        {badge ? <View style={s.badge} /> : null}
+      </View>
+      <Text style={s.tileTitle} numberOfLines={1}>{title}</Text>
+      <Text style={s.tileSub} numberOfLines={2}>{sub}</Text>
+    </Pressable>
+  );
+}
+
+function Row({ icon, title, sub, onPress, right }) {
+  return (
+    <Pressable style={s.setRow} onPress={onPress} disabled={!onPress}>
+      <Feather name={icon} size={20} color={C.muted} />
+      <View style={{ flex: 1 }}>
+        <Text style={s.setTitle}>{title}</Text>
+        {sub ? <Text style={s.hint}>{sub}</Text> : null}
+      </View>
+      {right || (onPress ? <Feather name="chevron-right" size={18} color={C.dim} /> : null)}
+    </Pressable>
+  );
+}
+
 export default function App() {
   const now = useNow();
   const upd = useUpdate();
@@ -77,6 +109,7 @@ export default function App() {
   const call = useCall(unlocked, me);
   const numbers = usePhones(unlocked && !!me);
   const [calling, setCalling] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [spicy, setSpicy] = useState(null); // null | 'scratch' | 'inbox'
   const sentAll = useSent(unlocked && !!me);
   const unseen = me ? sentAll.filter((x) => x.to === me && !x.seenAt).length : 0;
@@ -143,13 +176,16 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="light" />
       <View style={s.root}>
-        {bg ? <Image source={{ uri: bg }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: bg ? 'rgba(8,3,10,0.64)' : 'transparent' }]} />
+        {bg && tab === 'home' ? <Image source={{ uri: bg }} style={StyleSheet.absoluteFill} resizeMode="cover" blurRadius={Platform.OS === 'web' ? 0 : 8} /> : null}
+        {bg && tab === 'home' ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,13,0.84)' }]} /> : null}
       <SafeAreaView style={s.screen}>
         {unlocked && ping && (
           <Pressable style={s.banner} onPress={dismiss}>
-            <Text style={s.bannerText}>💗 {ping.from} was thinking of you · {timeAgo(ping.at)}</Text>
-            <Text style={s.bannerSub}>tap to dismiss</Text>
+            <View style={s.bannerIcon}><Feather name="heart" size={18} color={C.onAccent} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.bannerText}>{ping.from} was thinking of you</Text>
+              <Text style={s.bannerSub}>{timeAgo(ping.at)} · tap to dismiss</Text>
+            </View>
           </Pressable>
         )}
         {tab === 'memories' ? (
@@ -162,120 +198,117 @@ export default function App() {
           <LettersScreen member={member} me={me} />
         ) : (
         <ScrollView contentContainerStyle={s.content}>
-          {/* Long-press the title to see this phone's ID for the database rules */}
-          <Pressable onLongPress={() => {
-            const msg = uid ?? 'Firebase not connected yet';
-            if (Platform.OS === 'web') window.alert('Phone ID: ' + msg);
-            else Alert.alert('Phone ID', msg);
-          }}>
-            <Text style={s.title}>
-              {couple.me} <Text style={s.heart}>♥</Text> {couple.her}
-            </Text>
-          </Pressable>
-          <Text style={s.sub}>made only for {couple.fullName}</Text>
+          <View style={s.header}>
+            <Pressable
+              style={{ flex: 1 }}
+              onLongPress={() => {
+                const msg = uid ?? 'Firebase not connected yet';
+                if (Platform.OS === 'web') window.alert('Phone ID: ' + msg);
+                else Alert.alert('Phone ID', msg);
+              }}
+            >
+              <Text style={s.greet}>{me ? `${greeting(now)}, ${me}` : greeting(now)}</Text>
+              <Text style={s.title}>{couple.me} <Text style={s.heart}>♥</Text> {couple.her}</Text>
+            </Pressable>
+            {unlocked ? (
+              <Pressable style={s.iconBtn} onPress={() => setSettingsOpen(true)} hitSlop={8}>
+                <Feather name="settings" size={20} color={C.muted} />
+                {pushState === 'ask' ? <View style={s.dot} /> : null}
+              </Pressable>
+            ) : null}
+          </View>
 
           <View style={s.card}>
-            <Text style={s.label}>{settings.todayNote ? 'A note for you' : "Today's words for you"}</Text>
+            <Text style={s.eyebrow}>{settings.todayNote ? 'A NOTE FOR YOU' : "TODAY'S WORDS"}</Text>
             <Text style={s.quote}>“{quote}”</Text>
             {!settings.todayNote &&
               (usedToday ? (
-                <Text style={s.hint}>Come back tomorrow for a new one ♥</Text>
+                <Text style={s.hint}>Come back tomorrow for a new one</Text>
               ) : (
-                <Pressable style={s.ghost} onPress={another}>
-                  <Text style={s.ghostText}>Another one ♥</Text>
+                <Pressable onPress={another} hitSlop={8}>
+                  <Text style={s.linkText}>Another one ›</Text>
                 </Pressable>
               ))}
           </View>
 
-          {together !== null && (
-            <View style={s.card}>
-              <Text style={s.number}>{together}</Text>
-              <Text style={s.label}>days together</Text>
-            </View>
-          )}
-
-          <View style={s.card}>
-            {left === 0 ? (
-              <Text style={s.quote}>Happy Anniversary, {couple.her} ♥</Text>
-            ) : (
-              <>
-                <Text style={s.number}>{left}</Text>
-                <Text style={s.label}>{left === 1 ? 'day' : 'days'} until our anniversary · 27 August</Text>
-              </>
+          <View style={s.statRow}>
+            {together !== null && (
+              <View style={[s.card, s.stat]}>
+                <Text style={s.number}>{together}</Text>
+                <Text style={s.statLabel}>days together</Text>
+              </View>
             )}
+            <View style={[s.card, s.stat]}>
+              {left === 0 ? (
+                <Text style={s.statLabel}>Happy Anniversary ♥</Text>
+              ) : (
+                <>
+                  <Text style={s.number}>{left}</Text>
+                  <Text style={s.statLabel}>{left === 1 ? 'day' : 'days'} to 27 Aug</Text>
+                </>
+              )}
+            </View>
           </View>
 
           {unlocked && me ? (
-            <View style={s.card}>
-              <Text style={s.label}>WHERE WE ARE</Text>
-              {[otherOf(me), me].map((n) => {
-                const p = locs[n];
-                return (
-                  <View key={n} style={{ alignItems: 'center', gap: 2 }}>
-                    <Text style={s.who}>{n === me ? 'You' : n}</Text>
-                    {p ? (
-                      <Pressable onPress={() => Linking.openURL(mapsUrl(p))}>
-                        <Text style={s.hint}>last seen {timeAgo(p.at?.seconds ?? Date.now() / 1000)} · open in Maps ›</Text>
-                      </Pressable>
-                    ) : (
-                      <Text style={s.hint}>not shared yet</Text>
-                    )}
-                  </View>
-                );
-              })}
-              {locs[me] && locs[otherOf(me)] ? <Text style={s.label}>{km(locs[me], locs[otherOf(me)]).toFixed(1)} km apart</Text> : null}
-              <Pressable style={s.ghost} onPress={share.toggle}>
-                <Text style={s.ghostText}>{share.on ? 'Sharing my location · turn off' : 'Share my location'}</Text>
-              </Pressable>
-              {share.msg ? <Text style={s.hint}>{share.msg}</Text> : null}
-            </View>
-          ) : null}
+            <>
+              <View style={s.grid}>
+                <Tile icon="phone" title={`Call ${otherOf(me)}`} sub="Phone, voice or video" onPress={() => setCalling(true)} />
+                <Tile icon="heart" title={justSent ? 'Sent ✓' : 'Thinking of you'} sub={justSent ? `${otherOf(me)} will see it` : `Send ${otherOf(me)} a heart`} onPress={sendHeart} />
+                <Tile icon="gift" title="Scratch a surprise" sub={unseen ? `${unseen} new from ${otherOf(me)}` : 'Two cards a day'} badge={unseen} onPress={() => setSpicy(unseen ? 'inbox' : 'scratch')} />
+                <Tile icon="map-pin" title="Share location" sub={share.on ? 'On · updates every 15 min' : 'Off'} onPress={share.toggle} />
+              </View>
+              {call.note ? <Text style={s.hint}>{call.note}</Text> : null}
 
-          {unlocked && me ? (
-            <Pressable style={s.spicyBtn} onPress={() => setSpicy(unseen ? 'inbox' : 'scratch')}>
-              <Text style={s.spicyBtnText}>{unseen ? `😈 ${unseen} new from ${otherOf(me)}` : '😈 Scratch a surprise'}</Text>
-            </Pressable>
-          ) : null}
-
-          {unlocked && me ? (
-            <Pressable style={s.callBtn} onPress={() => setCalling(true)}>
-              <Text style={s.callBtnText}>Call {otherOf(me)}</Text>
-            </Pressable>
-          ) : null}
-          {call.note ? <Text style={s.hint}>{call.note}</Text> : null}
-
-          {unlocked && me ? (
-            <Pressable style={s.heartBtn} onPress={sendHeart}>
-              <Text style={s.heartBtnText}>{justSent ? 'Sent ♥' : `Thinking of ${otherOf(me)} ♥`}</Text>
-            </Pressable>
-          ) : null}
-
-          {unlocked && me && (pushState === 'ask' || pushState === 'blocked') ? (
-            <Pressable style={s.ghost} onPress={turnOnPush}>
-              <Text style={s.ghostText}>{pushState === 'blocked' ? 'Notifications blocked · try again' : 'Turn on notifications ♥'}</Text>
-            </Pressable>
-          ) : null}
-
-          {unlocked ? (
-            <Pressable onPress={changeBackground} disabled={bgBusy} style={s.bgLink}>
-              <Text style={s.bgLinkText}>{bgBusy ? 'Saving background…' : bg ? 'Change background' : 'Set a background photo'}</Text>
-            </Pressable>
+              <View style={s.card}>
+                <Text style={s.eyebrow}>WHERE WE ARE</Text>
+                {[otherOf(me), me].map((n) => {
+                  const p = locs[n];
+                  return (
+                    <Pressable key={n} style={s.person} disabled={!p} onPress={() => p && Linking.openURL(mapsUrl(p))}>
+                      <View style={s.avatar}><Text style={s.avatarText}>{n[0]}</Text></View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.who}>{n === me ? 'You' : n}</Text>
+                        <Text style={s.hint}>{p ? `Last seen ${timeAgo(p.at?.seconds ?? Date.now() / 1000)}` : 'Not shared yet'}</Text>
+                      </View>
+                      {p ? <Feather name="external-link" size={16} color={C.muted} /> : null}
+                    </Pressable>
+                  );
+                })}
+                {locs[me] && locs[otherOf(me)] ? <Text style={s.distance}>{km(locs[me], locs[otherOf(me)]).toFixed(1)} km apart</Text> : null}
+                {share.msg ? <Text style={s.hint}>{share.msg}</Text> : null}
+              </View>
+            </>
           ) : member.status === 'locked' ? (
-            <Text style={s.bgLinkText}>Open Memories once to unlock our photos ♥</Text>
-          ) : null}
-          {unlocked && me ? (
-            <Pressable onPress={() => choose(null)} style={s.bgLink}><Text style={s.bgLinkText}>This phone: {me} (change)</Text></Pressable>
+            <Text style={s.hint}>Open Memories once to unlock everything ♥</Text>
           ) : null}
         </ScrollView>
         )}
 
         <View style={s.tabs}>
-          {[['home', 'Home'], ['memories', 'Memories'], ['letters', 'Letters'], ['songs', 'Songs'], ['chat', 'Chat']].map(([k, label]) => (
+          {[['home', 'Home', 'home'], ['memories', 'Memories', 'image'], ['chat', 'Chat', 'message-circle'], ['letters', 'Letters', 'mail'], ['songs', 'Songs', 'music']].map(([k, label, icon]) => (
             <Pressable key={k} style={s.tab} onPress={() => setTab(k)}>
-              <Text style={[s.tabText, tab === k && s.tabOn]}>{label}{k === 'chat' && chat.unread && tab !== 'chat' ? ' •' : ''}</Text>
+              <View>
+                <Feather name={icon} size={22} color={tab === k ? C.gold : C.dim} />
+                {k === 'chat' && chat.unread && tab !== 'chat' ? <View style={s.badge} /> : null}
+              </View>
+              <Text style={[s.tabText, tab === k && s.tabOn]}>{label}</Text>
             </Pressable>
           ))}
         </View>
+
+        <Modal visible={settingsOpen} transparent animationType="slide" onRequestClose={() => setSettingsOpen(false)}>
+          <Pressable style={s.sheetBack} onPress={() => setSettingsOpen(false)}>
+            <Pressable style={s.sheet} onPress={() => {}}>
+              <Text style={s.sheetTitle}>Settings</Text>
+              <Row icon="bell" title="Notifications" sub={pushState === 'on' ? 'On' : pushState === 'blocked' ? 'Blocked · tap to try again' : pushState === 'ask' ? 'Tap to turn on' : 'Not available here'} onPress={pushState === 'ask' || pushState === 'blocked' ? turnOnPush : undefined} />
+              <Row icon="map-pin" title="Share my location" right={<Switch value={share.on} onValueChange={share.toggle} trackColor={{ true: C.wine }} thumbColor={share.on ? C.gold : '#888'} />} />
+              <Row icon="image" title={bg ? 'Change background photo' : 'Set a background photo'} sub={bgBusy ? 'Saving…' : 'Shown softly on Home'} onPress={changeBackground} />
+              <Row icon="smartphone" title={`This phone: ${me || '…'}`} sub="Tap to change" onPress={() => { setSettingsOpen(false); choose(null); }} />
+              <Pressable onPress={() => setSettingsOpen(false)}><Text style={s.sheetClose}>Close</Text></Pressable>
+            </Pressable>
+          </Pressable>
+        </Modal>
 
         {spicy && me ? <SpicyScreen me={me} start={spicy} onClose={() => setSpicy(null)} /> : null}
         {calling && me ? <CallSheet me={me} other={otherOf(me)} numbers={numbers} call={call} onClose={() => setCalling(false)} /> : null}
@@ -329,39 +362,53 @@ const gold = C.gold;
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   screen: { flex: 1, backgroundColor: 'transparent' },
-  content: { padding: 24, gap: 18, flexGrow: 1, justifyContent: 'center' },
-  title: { color: '#fff', fontSize: 38, fontFamily: 'serif', textAlign: 'center' },
-  who: { color: '#fff', fontSize: 17, fontFamily: 'serif' },
+  content: { padding: 20, gap: 14, paddingBottom: 28 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 4 },
+  greet: { color: C.muted, fontSize: 14 },
+  title: { color: C.text, fontSize: 30, fontWeight: '700', marginTop: 2 },
   heart: { color: C.rose },
-  sub: { color: C.muted, textAlign: 'center', marginBottom: 12, letterSpacing: 1 },
-  card: { backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 22, padding: 24, alignItems: 'center', gap: 10 },
-  label: { color: C.muted, fontSize: 13, textAlign: 'center', letterSpacing: 1 },
-  quote: { color: '#fff', fontSize: 23, lineHeight: 34, fontFamily: 'serif', textAlign: 'center' },
-  number: { color: gold, fontSize: 56, fontFamily: 'serif' },
-  ghost: { borderColor: gold, borderWidth: 1, borderRadius: 999, paddingVertical: 10, paddingHorizontal: 26, marginTop: 6 },
-  ghostText: { color: gold, fontSize: 15, letterSpacing: 0.5 },
-  hint: { color: C.dim, fontSize: 13, marginTop: 6 },
-  bgLink: { alignSelf: 'center', padding: 8 },
-  bgLinkText: { color: C.dim, fontSize: 13, textAlign: 'center', letterSpacing: 0.5 },
-  banner: { backgroundColor: C.wine, borderColor: C.rose, borderWidth: 1, margin: 12, borderRadius: 16, padding: 14, alignItems: 'center' },
-  bannerText: { color: '#fff', fontSize: 16 },
-  bannerSub: { color: C.muted, fontSize: 11, marginTop: 2 },
-  spicyBtn: { backgroundColor: C.wine, borderColor: C.gold, borderWidth: 1, borderRadius: 999, paddingVertical: 16, alignItems: 'center' },
-  spicyBtnText: { color: '#fff', fontSize: 17, letterSpacing: 0.5 },
-  callBtn: { borderColor: C.gold, borderWidth: 1, borderRadius: 999, paddingVertical: 16, alignItems: 'center' },
-  callBtnText: { color: C.gold, fontSize: 17, letterSpacing: 0.5 },
-  heartBtn: { backgroundColor: C.wine, borderColor: C.rose, borderWidth: 1, borderRadius: 999, paddingVertical: 16, alignItems: 'center' },
-  heartBtnText: { color: '#fff', fontSize: 17, letterSpacing: 0.5 },
-  tabs: { flexDirection: 'row', borderTopColor: C.border, borderTopWidth: 1, backgroundColor: 'rgba(8,3,10,0.88)' },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 14 },
-  tabText: { color: C.dim, fontSize: 14, letterSpacing: 1 },
+  iconBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: C.card, borderColor: C.border, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', top: 9, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: C.gold },
+  card: { backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 18, padding: 18, gap: 10 },
+  eyebrow: { color: C.gold, fontSize: 11, fontWeight: '700', letterSpacing: 1.5 },
+  quote: { color: C.text, fontSize: 20, lineHeight: 30, fontWeight: '500' },
+  linkText: { color: C.gold, fontSize: 14, fontWeight: '600' },
+  hint: { color: C.dim, fontSize: 13 },
+  statRow: { flexDirection: 'row', gap: 14 },
+  stat: { flex: 1, gap: 2 },
+  number: { color: C.text, fontSize: 34, fontWeight: '700' },
+  statLabel: { color: C.muted, fontSize: 13 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
+  tile: { width: '47.8%', flexGrow: 1, backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 18, padding: 16, gap: 4 },
+  tileIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(238,92,136,0.14)', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  tileTitle: { color: C.text, fontSize: 15, fontWeight: '600' },
+  tileSub: { color: C.muted, fontSize: 12 },
+  badge: { position: 'absolute', top: -2, right: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: C.gold, borderColor: C.card, borderWidth: 2 },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
+  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: C.text, fontWeight: '700' },
+  who: { color: C.text, fontSize: 15, fontWeight: '600' },
+  distance: { color: C.muted, fontSize: 13, textAlign: 'center', paddingTop: 4, borderTopColor: C.border, borderTopWidth: 1 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.card, borderColor: C.gold, borderWidth: 1, margin: 14, marginBottom: 0, borderRadius: 16, padding: 12 },
+  bannerIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
+  bannerText: { color: C.text, fontSize: 15, fontWeight: '600' },
+  bannerSub: { color: C.muted, fontSize: 12, marginTop: 1 },
+  tabs: { flexDirection: 'row', borderTopColor: C.border, borderTopWidth: 1, backgroundColor: '#0f0f13' },
+  tab: { flex: 1, alignItems: 'center', paddingTop: 10, paddingBottom: 8, gap: 3 },
+  tabText: { color: C.dim, fontSize: 11, fontWeight: '500' },
   tabOn: { color: gold },
-  overlay: { flex: 1, backgroundColor: 'rgba(5,2,6,0.85)', justifyContent: 'center', padding: 28 },
-  dialog: { backgroundColor: C.solid, borderColor: C.border, borderWidth: 1, borderRadius: 24, padding: 26, gap: 16, alignItems: 'center' },
-  dialogTitle: { color: '#fff', fontSize: 22, fontFamily: 'serif', textAlign: 'center' },
+  sheetBack: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: C.solid, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 28, gap: 4, borderColor: C.border, borderWidth: 1 },
+  sheetTitle: { color: C.text, fontSize: 20, fontWeight: '700', marginBottom: 8 },
+  sheetClose: { color: C.muted, textAlign: 'center', padding: 12, marginTop: 4 },
+  setRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, borderTopColor: C.border, borderTopWidth: 1 },
+  setTitle: { color: C.text, fontSize: 15 },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', padding: 28 },
+  dialog: { backgroundColor: C.solid, borderColor: C.border, borderWidth: 1, borderRadius: 22, padding: 24, gap: 14, alignItems: 'center' },
+  dialogTitle: { color: C.text, fontSize: 20, fontWeight: '700', textAlign: 'center' },
   dialogText: { color: C.muted, fontSize: 15, lineHeight: 22, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  button: { backgroundColor: gold, borderRadius: 999, paddingVertical: 14, paddingHorizontal: 36, alignSelf: 'stretch', alignItems: 'center' },
-  buttonText: { color: '#000', fontSize: 16, fontWeight: '600' },
+  button: { backgroundColor: C.gold, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 36, alignSelf: 'stretch', alignItems: 'center' },
+  buttonText: { color: C.onAccent, fontSize: 16, fontWeight: '600' },
   later: { color: C.muted, fontSize: 14, padding: 6 },
 });

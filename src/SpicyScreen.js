@@ -56,7 +56,7 @@ export default function SpicyScreen({ me, start = 'scratch', onClose }) {
       <View style={s.full}>
         <View style={s.tabs}>
           {[['scratch', 'Scratch'], ['inbox', `From ${other}${inbox.some((x) => !x.seenAt) ? ' •' : ''}`], ['saved', `★ Saved`]].map(([k, l]) => (
-            <Pressable key={k} onPress={() => setView(k)} style={[s.tab, view === k && s.tabOn]}><Text style={[s.tabText, view === k && { color: '#000' }]}>{l}</Text></Pressable>
+            <Pressable key={k} onPress={() => setView(k)} style={[s.tab, view === k && s.tabOn]}><Text style={[s.tabText, view === k && { color: C.onAccent }]}>{l}</Text></Pressable>
           ))}
         </View>
 
@@ -148,7 +148,7 @@ function Add({ me, onClose }) {
           <Text style={s.muted}>One per line. A line like “## For him”, “## For her” or “## All” sets who the next ones are for.</Text>
           <View style={s.row2}>
             {[['Sami', 'For him'], ['Jiya', 'For her'], ['both', 'All']].map(([k, l]) => (
-              <Pressable key={k} onPress={() => setWho(k)} style={[s.tab, who === k && s.tabOn]}><Text style={[s.tabText, who === k && { color: '#000' }]}>{l}</Text></Pressable>
+              <Pressable key={k} onPress={() => setWho(k)} style={[s.tab, who === k && s.tabOn]}><Text style={[s.tabText, who === k && { color: C.onAccent }]}>{l}</Text></Pressable>
             ))}
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 300 }}>
@@ -165,20 +165,20 @@ function Add({ me, onClose }) {
 const s = StyleSheet.create({
   full: { flex: 1, backgroundColor: '#08030a', padding: 20, paddingTop: 44, gap: 16 },
   tabs: { flexDirection: 'row', gap: 8, justifyContent: 'center' },
-  tab: { borderColor: C.gold, borderWidth: 1, borderRadius: 999, paddingVertical: 7, paddingHorizontal: 14 },
+  tab: { borderColor: C.gold, borderWidth: 1, borderRadius: 14, paddingVertical: 7, paddingHorizontal: 14 },
   tabOn: { backgroundColor: C.gold },
   tabText: { color: C.gold, fontSize: 13 },
   body: { flex: 1, justifyContent: 'center', gap: 18 },
-  done: { color: '#fff', fontSize: 19, lineHeight: 29, fontFamily: 'serif', textAlign: 'center' },
+  done: { color: '#fff', fontSize: 19, lineHeight: 29, textAlign: 'center' },
   muted: { color: C.muted, textAlign: 'center', fontSize: 13 },
-  btn: { backgroundColor: C.gold, borderRadius: 999, paddingVertical: 14, alignItems: 'center' },
-  btnText: { color: '#000', fontSize: 16, fontWeight: '600' },
+  btn: { backgroundColor: C.gold, borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
+  btnText: { color: C.onAccent, fontSize: 16, fontWeight: '600' },
   row2: { flexDirection: 'row', gap: 10, justifyContent: 'center' },
-  ghost: { flex: 1, borderColor: C.border, borderWidth: 1, borderRadius: 999, paddingVertical: 12, alignItems: 'center' },
+  ghost: { flex: 1, borderColor: C.border, borderWidth: 1, borderRadius: 14, paddingVertical: 12, alignItems: 'center' },
   ghostText: { color: C.gold, fontSize: 14 },
   list: { gap: 12, paddingVertical: 8 },
   item: { backgroundColor: C.card, borderColor: C.border, borderWidth: 1, borderRadius: 16, padding: 16, gap: 8 },
-  itemText: { color: '#fff', fontSize: 17, lineHeight: 25, fontFamily: 'serif' },
+  itemText: { color: '#fff', fontSize: 17, lineHeight: 25, },
   itemRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   meta: { color: C.muted, fontSize: 12 },
   star: { color: C.gold, fontSize: 24, paddingHorizontal: 6 },
@@ -186,6 +186,6 @@ const s = StyleSheet.create({
   close: { color: C.muted, textAlign: 'center', padding: 4 },
   overlay: { flex: 1, backgroundColor: 'rgba(5,2,6,0.9)', justifyContent: 'center', padding: 22 },
   sheet: { backgroundColor: C.solid, borderColor: C.border, borderWidth: 1, borderRadius: 22, padding: 20, gap: 12 },
-  sh: { color: '#fff', fontSize: 22, fontFamily: 'serif', textAlign: 'center' },
+  sh: { color: '#fff', fontSize: 22, textAlign: 'center' },
   input: { color: '#fff', borderColor: C.border, borderWidth: 1, borderRadius: 14, padding: 12, fontSize: 15, minHeight: 150, textAlignVertical: 'top' },
 });

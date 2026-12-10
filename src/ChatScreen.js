@@ -136,7 +136,7 @@ function Chat({ me, chat }) {
             <Pressable style={s.pick} onPress={attach}><Text style={s.pickText}>🖼  Photos & videos</Text></Pressable>
             <View style={s.qrow}>
               {[[false, 'Optimized · faster'], [true, 'Original quality']].map(([v, l]) => (
-                <Pressable key={l} onPress={() => setOriginal(v)} style={[s.chip, original === v && s.chipOn]}><Text style={[s.chipText, original === v && { color: '#000' }]}>{l}</Text></Pressable>
+                <Pressable key={l} onPress={() => setOriginal(v)} style={[s.chip, original === v && s.chipOn]}><Text style={[s.chipText, original === v && { color: C.onAccent }]}>{l}</Text></Pressable>
               ))}
             </View>
             <Text style={s.hint}>{original ? 'Sent as it is: bigger and slower, up to 10 MB per photo and 100 MB per video.' : 'Photos are shrunk before sending and videos stream in a lighter version. Looks great, loads fast.'}</Text>
@@ -178,12 +178,12 @@ const s = StyleSheet.create({
   stickerMine: { backgroundColor: C.wine, borderColor: C.gold, borderWidth: 1 },
   stickerTheirs: { backgroundColor: C.card, borderColor: C.border, borderWidth: 1 },
   stickerEmoji: { fontSize: 64 },
-  stickerText: { color: '#fff', fontSize: 14, fontFamily: 'serif', marginTop: 2 },
+  stickerText: { color: '#fff', fontSize: 14, marginTop: 2 },
   media: { width: 240, borderRadius: 16, overflow: 'hidden' },
   mediaImg: { width: '100%' },
   play: { position: 'absolute', top: '40%', alignSelf: 'center', width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
   playText: { color: '#fff', fontSize: 20 },
-  origTag: { position: 'absolute', top: 6, left: 6, color: '#000', backgroundColor: C.gold, fontSize: 10, paddingHorizontal: 5, borderRadius: 4, overflow: 'hidden' },
+  origTag: { position: 'absolute', top: 6, left: 6, color: C.onAccent, backgroundColor: C.gold, fontSize: 10, paddingHorizontal: 5, borderRadius: 4, overflow: 'hidden' },
   mediaTime: { position: 'absolute', bottom: 5, right: 8, color: '#fff', fontSize: 10, textShadowColor: '#000', textShadowRadius: 3 },
   status: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', padding: 8, backgroundColor: 'rgba(8,3,10,0.9)' },
   statusText: { color: C.gold, fontSize: 13 },
@@ -194,7 +194,7 @@ const s = StyleSheet.create({
   pick: { borderColor: C.gold, borderWidth: 1, borderRadius: 16, padding: 14, alignItems: 'center' },
   pickText: { color: C.gold, fontSize: 17 },
   qrow: { flexDirection: 'row', gap: 8, justifyContent: 'center' },
-  chip: { borderColor: C.border, borderWidth: 1, borderRadius: 999, paddingVertical: 7, paddingHorizontal: 14 },
+  chip: { borderColor: C.border, borderWidth: 1, borderRadius: 14, paddingVertical: 7, paddingHorizontal: 14 },
   chipOn: { backgroundColor: C.gold, borderColor: C.gold },
   chipText: { color: C.muted, fontSize: 13 },
   hint: { color: C.muted, fontSize: 12, textAlign: 'center' },
@@ -221,5 +221,5 @@ const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 10, borderTopColor: C.border, borderTopWidth: 1, backgroundColor: 'rgba(8,3,10,0.9)' },
   input: { flex: 1, color: '#fff', borderColor: C.border, borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16, maxHeight: 120 },
   send: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
-  sendText: { color: '#000', fontSize: 18 },
+  sendText: { color: C.onAccent, fontSize: 18 },
 });
