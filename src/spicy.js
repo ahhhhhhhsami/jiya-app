@@ -5,6 +5,7 @@ import { db, silentSignIn } from './firebase';
 import { MOCK, emit, fake, subs } from './memories';
 import { notifyOther } from './notify';
 import { otherOf } from './social';
+import { builtInSpicy } from './spicyQuotes';
 
 const NAMES = [couple.me, couple.her];
 
@@ -23,7 +24,11 @@ function useList(key, enabled) {
   return list;
 }
 
-export const useSpicy = (enabled) => useList('spicy', enabled);
+export function useSpicy(enabled) {
+  const added = useList('spicy', enabled);
+  const seen = new Set(added.map((x) => x.text));
+  return [...builtInSpicy.filter((x) => !seen.has(x.text)), ...added];
+}
 export const useSent = (enabled) => useList('sent', enabled);
 export const useFavs = (enabled) => useList('favs', enabled);
 
