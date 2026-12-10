@@ -10,6 +10,8 @@ import { checkForUpdate, downloadAndInstall } from './src/updater';
 import MemoriesScreen from './src/MemoriesScreen';
 import LettersScreen from './src/LettersScreen';
 import SongsScreen from './src/SongsScreen';
+import ChatScreen from './src/ChatScreen';
+import { useChat } from './src/chat';
 import SpicyScreen from './src/SpicyScreen';
 import { useSent } from './src/spicy';
 import { otherOf, sendPing, useIncomingPing, useMe } from './src/social';
@@ -89,6 +91,7 @@ export default function App() {
   const turnOnPush = async () => {
     try { setPushState((await enablePush(me)) ? 'on' : 'blocked'); } catch { setPushState('blocked'); }
   };
+  const chat = useChat(unlocked && !!me, me);
   const share = useSharing(unlocked, me);
   const locs = useLocations(unlocked && !!me);
   const [sent, setSent] = useState(0);
@@ -151,6 +154,8 @@ export default function App() {
         )}
         {tab === 'memories' ? (
           <MemoriesScreen member={member} />
+        ) : tab === 'chat' ? (
+          <ChatScreen member={member} me={me} chat={chat} />
         ) : tab === 'songs' ? (
           <SongsScreen member={member} me={me} />
         ) : tab === 'letters' ? (
@@ -265,9 +270,9 @@ export default function App() {
         )}
 
         <View style={s.tabs}>
-          {[['home', 'Home'], ['memories', 'Memories'], ['letters', 'Letters'], ['songs', 'Songs']].map(([k, label]) => (
+          {[['home', 'Home'], ['memories', 'Memories'], ['letters', 'Letters'], ['songs', 'Songs'], ['chat', 'Chat']].map(([k, label]) => (
             <Pressable key={k} style={s.tab} onPress={() => setTab(k)}>
-              <Text style={[s.tabText, tab === k && s.tabOn]}>{label}</Text>
+              <Text style={[s.tabText, tab === k && s.tabOn]}>{label}{k === 'chat' && chat.unread && tab !== 'chat' ? ' •' : ''}</Text>
             </Pressable>
           ))}
         </View>

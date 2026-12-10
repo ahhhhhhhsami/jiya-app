@@ -43,6 +43,7 @@ const TEXT = {
   heart: (from) => ({ title: `💗 ${from} is thinking of you`, body: 'Just a little heart for you', channel: 'hearts' }),
   song: (from) => ({ title: `🎵 ${from} sent you a song`, body: 'Open our app to listen ♥', channel: 'hearts' }),
   spicy: (from) => ({ title: `😈 ${from} sent you something`, body: 'Open our app ♥', channel: 'hearts' }),
+  chat: (from) => ({ title: `💬 ${from}`, body: 'New message ♥', channel: 'hearts' }),
   letter: (from) => ({ title: `💌 A new letter from ${from}`, body: 'Open our app to read it', channel: 'hearts' }),
 };
 

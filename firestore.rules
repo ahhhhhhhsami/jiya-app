@@ -147,5 +147,22 @@ service cloud.firestore {
         && request.resource.data.text is string && request.resource.data.text.size() <= 500
         && request.resource.data.by in ['Sami', 'Jiya'];
     }
+
+    match /chat/{id} {
+      allow read, delete: if isMember();
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['text', 'from', 'createdAt'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000
+        && request.resource.data.from in ['Sami', 'Jiya'];
+    }
+
+    match /chatmeta/{name} {
+      allow read: if isMember();
+      allow create, update: if isMember()
+        && name in ['Sami', 'Jiya']
+        && request.resource.data.keys().hasOnly(['at'])
+        && request.resource.data.at == request.time;
+    }
   }
 }

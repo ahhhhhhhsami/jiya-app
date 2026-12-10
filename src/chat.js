@@ -1,0 +1,59 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
+import { db, silentSignIn } from './firebase';
+import { MOCK, emit, fake, subs } from './memories';
+import { notifyOther } from './notify';
+import { otherOf } from './social';
+
+const secs = (x) => x?.createdAt?.seconds ?? Date.now() / 1000;
+
+// Latest 100 messages (oldest first) plus when each of us last read the chat.
+export function useChat(enabled, me) {
+  const [messages, setMessages] = useState([]);
+  const [seen, setSeen] = useState({});
+  useEffect(() => {
+    if (!enabled) return undefined;
+    if (MOCK) {
+      const a = () => setMessages([...fake.chat].sort((x, y) => secs(x) - secs(y)));
+      const b = () => setSeen({ ...fake.chatmeta });
+      subs.chat.add(a); subs.chatmeta.add(b); a(); b();
+      return () => { subs.chat.delete(a); subs.chatmeta.delete(b); };
+    }
+    const u1 = onSnapshot(query(collection(db, 'chat'), orderBy('createdAt', 'desc'), limit(100)),
+      (s) => setMessages(s.docs.map((d) => ({ id: d.id, ...d.data() })).reverse()), () => {});
+    const u2 = onSnapshot(collection(db, 'chatmeta'), (s) => {
+      const o = {};
+      s.docs.forEach((d) => { o[d.id] = d.data().at; });
+      setSeen(o);
+    }, () => {});
+    return () => { u1(); u2(); };
+  }, [enabled]);
+
+  const other = me ? otherOf(me) : null;
+  const lastFromOther = [...messages].reverse().find((x) => x.from === other);
+  const mySeen = seen[me]?.seconds ?? 0;
+  const unread = !!lastFromOther && secs(lastFromOther) > mySeen && !!lastFromOther.createdAt;
+  return { messages, seen, unread };
+}
+
+export function useChatActions(me, messages) {
+  const lastNotify = useRef(0);
+  const send = useCallback(async (text) => {
+    const t = text.trim().slice(0, 2000);
+    if (!t) return;
+    if (MOCK) {
+      fake.chat.push({ id: `c${Date.now()}${Math.random()}`, text: t, from: me, createdAt: { seconds: Date.now() / 1000 } });
+      return emit('chat');
+    }
+    await silentSignIn();
+    await addDoc(collection(db, 'chat'), { text: t, from: me, createdAt: serverTimestamp() });
+    if (Date.now() - lastNotify.current > 60000) { lastNotify.current = Date.now(); notifyOther('chat', me); }
+  }, [me]);
+
+  const markRead = useCallback(async () => {
+    if (!me) return;
+    if (MOCK) { fake.chatmeta[me] = { seconds: Date.now() / 1000 }; return emit('chatmeta'); }
+    try { await silentSignIn(); await setDoc(doc(db, 'chatmeta', me), { at: serverTimestamp() }); } catch { /* next time */ }
+  }, [me]);
+  return { send, markRead };
+}
