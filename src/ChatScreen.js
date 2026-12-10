@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { VideoView, useVideoPlayer } from 'expo-video';
+import { STICKERS, fullUrl, pickAndUpload, stickerOf, thumbUrl } from './chatMedia';
+import { posterUrl, playUrl } from './video';
 import { Gate } from './MemoriesScreen';
 import { useChatActions } from './chat';
 import { notify } from './fmt';
@@ -26,7 +29,11 @@ const dayLabel = (ts) => {
 function Chat({ me, chat }) {
   const other = otherOf(me);
   const { messages, seen } = chat;
-  const { send, markRead } = useChatActions(me, messages);
+  const { send, sendMedia, sendSticker, markRead } = useChatActions(me, messages);
+  const [sheet, setSheet] = useState(false);
+  const [original, setOriginal] = useState(false);
+  const [status, setStatus] = useState(null);
+  const [view, setView] = useState(null);
   const [text, setText] = useState('');
   const scroller = useRef(null);
   const otherSeen = seen[other]?.seconds ?? 0;
@@ -40,6 +47,24 @@ function Chat({ me, chat }) {
     if (!t.trim()) return;
     setText('');
     try { await send(t); } catch { setText(t); notify("Couldn't send. Check the internet."); }
+  };
+
+  const attach = async () => {
+    setSheet(false);
+    try {
+      const res = await pickAndUpload({ original, onStatus: setStatus });
+      if (!res) return setStatus(null);
+      for (const it of res.items) await sendMedia(it);
+      setStatus(null);
+      if (res.skipped) notify(`${res.skipped} item${res.skipped > 1 ? 's' : ''} couldn't be sent${res.error ? `: ${res.error}` : '.'}`);
+    } catch (e) {
+      setStatus(null);
+      notify(`Couldn't send: ${e.message || 'try again'}`);
+    }
+  };
+  const sticker = async (id) => {
+    setSheet(false);
+    try { await sendSticker(id); } catch { notify("Couldn't send the sticker."); }
   };
 
   let lastDay = '';
@@ -56,17 +81,39 @@ function Chat({ me, chat }) {
             <View key={m.id}>
               {header && <Text style={s.day}>{day}</Text>}
               <View style={[s.row, mine ? s.rowMine : s.rowOther]}>
-                <View style={[s.bubble, mine ? s.mine : s.theirs]}>
-                  <Text style={s.text} selectable>{m.text}</Text>
-                  <Text style={s.time}>{hm(m.createdAt)}</Text>
-                </View>
+                {m.kind === 'sticker' && stickerOf(m.text) ? (
+                  <View style={[s.sticker, mine ? s.stickerMine : s.stickerTheirs]}>
+                    <Text style={s.stickerEmoji}>{stickerOf(m.text).e}</Text>
+                    <Text style={s.stickerText}>{stickerOf(m.text).t}</Text>
+                    <Text style={s.time}>{hm(m.createdAt)}</Text>
+                  </View>
+                ) : m.kind === 'image' || m.kind === 'video' ? (
+                  <Pressable onPress={() => setView(m)} style={[s.media, mine ? s.mine : s.theirs]}>
+                    <Image source={{ uri: m.kind === 'video' ? posterUrl(m.url) : thumbUrl(m.url) }} style={[s.mediaImg, { aspectRatio: m.w && m.h ? Math.min(Math.max(m.w / m.h, 0.6), 1.8) : 1 }]} resizeMode="cover" />
+                    {m.kind === 'video' && <View style={s.play}><Text style={s.playText}>▶</Text></View>}
+                    {m.orig && <Text style={s.origTag}>HD</Text>}
+                    <Text style={s.mediaTime}>{hm(m.createdAt)}</Text>
+                  </Pressable>
+                ) : (
+                  <View style={[s.bubble, mine ? s.mine : s.theirs]}>
+                    <Text style={s.text} selectable>{m.text}</Text>
+                    <Text style={s.time}>{hm(m.createdAt)}</Text>
+                  </View>
+                )}
               </View>
               {mine && lastMine && lastMine.id === m.id && (m.createdAt?.seconds ?? 0) <= otherSeen && <Text style={s.seen}>Seen ✓</Text>}
             </View>
           );
         })}
       </ScrollView>
+      {status && (
+        <View style={s.status}>
+          <ActivityIndicator color={C.gold} />
+          <Text style={s.statusText}>Sending {status.i} of {status.n}{status.pct ? ` · ${status.pct}%` : '…'}</Text>
+        </View>
+      )}
       <View style={s.bar}>
+        <Pressable style={s.plus} onPress={() => setSheet(true)} disabled={!!status}><Text style={s.plusText}>＋</Text></Pressable>
         <TextInput
           style={s.input}
           value={text}
@@ -83,11 +130,82 @@ function Chat({ me, chat }) {
           <Text style={s.sendText}>➤</Text>
         </Pressable>
       </View>
+      <Modal transparent animationType="slide" visible={sheet} onRequestClose={() => setSheet(false)}>
+        <Pressable style={s.overlay} onPress={() => setSheet(false)}>
+          <Pressable style={s.sheet} onPress={() => {}}>
+            <Pressable style={s.pick} onPress={attach}><Text style={s.pickText}>🖼  Photos & videos</Text></Pressable>
+            <View style={s.qrow}>
+              {[[false, 'Optimized · faster'], [true, 'Original quality']].map(([v, l]) => (
+                <Pressable key={l} onPress={() => setOriginal(v)} style={[s.chip, original === v && s.chipOn]}><Text style={[s.chipText, original === v && { color: '#000' }]}>{l}</Text></Pressable>
+              ))}
+            </View>
+            <Text style={s.hint}>{original ? 'Sent as it is: bigger and slower, up to 10 MB per photo and 100 MB per video.' : 'Photos are shrunk before sending and videos stream in a lighter version. Looks great, loads fast.'}</Text>
+            <Text style={s.sec}>Stickers</Text>
+            <ScrollView style={{ maxHeight: 230 }} contentContainerStyle={s.grid}>
+              {STICKERS.map((st) => (
+                <Pressable key={st.id} style={s.cell} onPress={() => sticker(st.id)}>
+                  <Text style={s.cellEmoji}>{st.e}</Text>
+                  <Text style={s.cellText} numberOfLines={1}>{st.t}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+      {view && <MediaViewer m={view} onClose={() => setView(null)} />}
     </KeyboardAvoidingView>
   );
 }
 
+function Clip({ m }) {
+  const player = useVideoPlayer(m.orig ? m.url : playUrl(m.url), (p) => { p.loop = false; });
+  return <VideoView player={player} style={{ width: '100%', aspectRatio: m.w && m.h ? m.w / m.h : 16 / 9, maxHeight: '80%' }} nativeControls contentFit="contain" />;
+}
+
+function MediaViewer({ m, onClose }) {
+  return (
+    <Modal animationType="fade" onRequestClose={onClose}>
+      <View style={s.viewer}>
+        {m.kind === 'video' ? <Clip m={m} /> : <Image source={{ uri: fullUrl(m.url, m.orig) }} style={s.viewerImg} resizeMode="contain" />}
+        <Pressable onPress={onClose}><Text style={s.viewerClose}>Close</Text></Pressable>
+      </View>
+    </Modal>
+  );
+}
+
 const s = StyleSheet.create({
+  sticker: { borderRadius: 22, paddingVertical: 10, paddingHorizontal: 18, alignItems: 'center', minWidth: 120 },
+  stickerMine: { backgroundColor: C.wine, borderColor: C.gold, borderWidth: 1 },
+  stickerTheirs: { backgroundColor: C.card, borderColor: C.border, borderWidth: 1 },
+  stickerEmoji: { fontSize: 64 },
+  stickerText: { color: '#fff', fontSize: 14, fontFamily: 'serif', marginTop: 2 },
+  media: { width: 240, borderRadius: 16, overflow: 'hidden' },
+  mediaImg: { width: '100%' },
+  play: { position: 'absolute', top: '40%', alignSelf: 'center', width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
+  playText: { color: '#fff', fontSize: 20 },
+  origTag: { position: 'absolute', top: 6, left: 6, color: '#000', backgroundColor: C.gold, fontSize: 10, paddingHorizontal: 5, borderRadius: 4, overflow: 'hidden' },
+  mediaTime: { position: 'absolute', bottom: 5, right: 8, color: '#fff', fontSize: 10, textShadowColor: '#000', textShadowRadius: 3 },
+  status: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', padding: 8, backgroundColor: 'rgba(8,3,10,0.9)' },
+  statusText: { color: C.gold, fontSize: 13 },
+  plus: { width: 44, height: 44, borderRadius: 22, borderColor: C.gold, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  plusText: { color: C.gold, fontSize: 22, marginTop: -2 },
+  overlay: { flex: 1, backgroundColor: 'rgba(5,2,6,0.7)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: C.solid, borderColor: C.border, borderWidth: 1, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, gap: 12 },
+  pick: { borderColor: C.gold, borderWidth: 1, borderRadius: 16, padding: 14, alignItems: 'center' },
+  pickText: { color: C.gold, fontSize: 17 },
+  qrow: { flexDirection: 'row', gap: 8, justifyContent: 'center' },
+  chip: { borderColor: C.border, borderWidth: 1, borderRadius: 999, paddingVertical: 7, paddingHorizontal: 14 },
+  chipOn: { backgroundColor: C.gold, borderColor: C.gold },
+  chipText: { color: C.muted, fontSize: 13 },
+  hint: { color: C.muted, fontSize: 12, textAlign: 'center' },
+  sec: { color: C.muted, letterSpacing: 1, fontSize: 12, marginTop: 4 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  cell: { width: '23%', alignItems: 'center', paddingVertical: 8, borderRadius: 14, backgroundColor: C.card, borderColor: C.border, borderWidth: 1 },
+  cellEmoji: { fontSize: 30 },
+  cellText: { color: C.muted, fontSize: 10, marginTop: 2 },
+  viewer: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', gap: 16 },
+  viewerImg: { width: '100%', height: '85%' },
+  viewerClose: { color: C.gold, fontSize: 16, padding: 10 },
   list: { padding: 14, paddingBottom: 8, gap: 6 },
   empty: { color: C.muted, textAlign: 'center', marginTop: 40 },
   day: { color: C.muted, fontSize: 12, textAlign: 'center', marginVertical: 10 },

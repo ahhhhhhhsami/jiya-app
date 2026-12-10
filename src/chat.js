@@ -38,22 +38,26 @@ export function useChat(enabled, me) {
 
 export function useChatActions(me, messages) {
   const lastNotify = useRef(0);
-  const send = useCallback(async (text) => {
-    const t = text.trim().slice(0, 2000);
-    if (!t) return;
+  const post = useCallback(async (fields) => {
     if (MOCK) {
-      fake.chat.push({ id: `c${Date.now()}${Math.random()}`, text: t, from: me, createdAt: { seconds: Date.now() / 1000 } });
+      fake.chat.push({ id: `c${Date.now()}${Math.random()}`, from: me, ...fields, createdAt: { seconds: Date.now() / 1000 } });
       return emit('chat');
     }
     await silentSignIn();
-    await addDoc(collection(db, 'chat'), { text: t, from: me, createdAt: serverTimestamp() });
+    await addDoc(collection(db, 'chat'), { from: me, ...fields, createdAt: serverTimestamp() });
     if (Date.now() - lastNotify.current > 60000) { lastNotify.current = Date.now(); notifyOther('chat', me); }
   }, [me]);
+  const send = useCallback(async (text) => {
+    const t = text.trim().slice(0, 2000);
+    if (t) await post({ text: t });
+  }, [post]);
+  const sendMedia = useCallback((item) => post({ text: '', ...item }), [post]);
+  const sendSticker = useCallback((id) => post({ text: id, kind: 'sticker' }), [post]);
 
   const markRead = useCallback(async () => {
     if (!me) return;
     if (MOCK) { fake.chatmeta[me] = { seconds: Date.now() / 1000 }; return emit('chatmeta'); }
     try { await silentSignIn(); await setDoc(doc(db, 'chatmeta', me), { at: serverTimestamp() }); } catch { /* next time */ }
   }, [me]);
-  return { send, markRead };
+  return { send, sendMedia, sendSticker, markRead };
 }

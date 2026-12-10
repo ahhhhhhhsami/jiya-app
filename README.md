@@ -90,3 +90,6 @@ Quotes live privately in `spicy/` (with a `for` tag), sends in `sent/`, saved on
 
 ## Chat
 "Chat" tab: live two-person messages in `chat/` (latest 100 shown), read marks in `chatmeta/`, generic push ("New message") at most once a minute. Needs the `chat` and `chatmeta` rules blocks.
+
+## Chat media
+`+` in chat: photos/videos (Cloudinary, same preset as album videos) and a built-in sticker pack. Optimized by default (photos shrunk to 1600 px, videos streamed as light H.264); "Original quality" sends the file untouched (10 MB photo / 100 MB video limits). Needs the updated `chat` rules block.
