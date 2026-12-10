@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -10,6 +10,8 @@ import { checkForUpdate, downloadAndInstall } from './src/updater';
 import MemoriesScreen from './src/MemoriesScreen';
 import LettersScreen from './src/LettersScreen';
 import SongsScreen from './src/SongsScreen';
+import SpicyScreen from './src/SpicyScreen';
+import { useSent } from './src/spicy';
 import { otherOf, sendPing, useIncomingPing, useMe } from './src/social';
 import { timeAgo } from './src/fmt';
 import { CallLayer, CallSheet } from './src/CallScreen';
@@ -73,6 +75,9 @@ export default function App() {
   const call = useCall(unlocked, me);
   const numbers = usePhones(unlocked && !!me);
   const [calling, setCalling] = useState(false);
+  const [spicy, setSpicy] = useState(null); // null | 'scratch' | 'inbox'
+  const sentAll = useSent(unlocked && !!me);
+  const unseen = me ? sentAll.filter((x) => x.to === me && !x.seenAt).length : 0;
   const [pushState, setPushState] = useState('hidden'); // hidden | ask | on | blocked
   useEffect(() => {
     if (!unlocked || !me) return;
@@ -222,6 +227,12 @@ export default function App() {
           ) : null}
 
           {unlocked && me ? (
+            <Pressable style={s.spicyBtn} onPress={() => setSpicy(unseen ? 'inbox' : 'scratch')}>
+              <Text style={s.spicyBtnText}>{unseen ? `😈 ${unseen} new from ${otherOf(me)}` : '😈 Scratch a surprise'}</Text>
+            </Pressable>
+          ) : null}
+
+          {unlocked && me ? (
             <Pressable style={s.callBtn} onPress={() => setCalling(true)}>
               <Text style={s.callBtnText}>Call {otherOf(me)}</Text>
             </Pressable>
@@ -261,6 +272,7 @@ export default function App() {
           ))}
         </View>
 
+        {spicy && me ? <SpicyScreen me={me} start={spicy} onClose={() => setSpicy(null)} /> : null}
         {calling && me ? <CallSheet me={me} other={otherOf(me)} numbers={numbers} call={call} onClose={() => setCalling(false)} /> : null}
         {unlocked && me ? <CallLayer call={call} /> : null}
 
@@ -329,6 +341,8 @@ const s = StyleSheet.create({
   banner: { backgroundColor: C.wine, borderColor: C.rose, borderWidth: 1, margin: 12, borderRadius: 16, padding: 14, alignItems: 'center' },
   bannerText: { color: '#fff', fontSize: 16 },
   bannerSub: { color: C.muted, fontSize: 11, marginTop: 2 },
+  spicyBtn: { backgroundColor: C.wine, borderColor: C.gold, borderWidth: 1, borderRadius: 999, paddingVertical: 16, alignItems: 'center' },
+  spicyBtnText: { color: '#fff', fontSize: 17, letterSpacing: 0.5 },
   callBtn: { borderColor: C.gold, borderWidth: 1, borderRadius: 999, paddingVertical: 16, alignItems: 'center' },
   callBtnText: { color: C.gold, fontSize: 17, letterSpacing: 0.5 },
   heartBtn: { backgroundColor: C.wine, borderColor: C.rose, borderWidth: 1, borderRadius: 999, paddingVertical: 16, alignItems: 'center' },

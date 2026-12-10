@@ -119,5 +119,33 @@ service cloud.firestore {
         && request.resource.data.url.size() <= 300 && request.resource.data.cover.size() <= 300
         && request.resource.data.note.size() <= 200;
     }
+
+    match /spicy/{id} {
+      allow read, delete: if isMember();
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['text', 'for', 'by', 'createdAt'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 500
+        && request.resource.data['for'] in ['Sami', 'Jiya', 'both']
+        && request.resource.data.by in ['Sami', 'Jiya'];
+    }
+
+    match /sent/{id} {
+      allow read, delete: if isMember();
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['text', 'from', 'to', 'createdAt'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 500
+        && request.resource.data.from in ['Sami', 'Jiya']
+        && request.resource.data.to in ['Sami', 'Jiya'];
+      allow update: if isMember()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenAt']);
+    }
+
+    match /favs/{id} {
+      allow read, delete: if isMember();
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['text', 'by', 'createdAt'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 500
+        && request.resource.data.by in ['Sami', 'Jiya'];
+    }
   }
 }

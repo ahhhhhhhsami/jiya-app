@@ -83,3 +83,7 @@ Still to set: `pushApi` and `vapidKey` in `src/config.js`, `google-services.json
 
 ## Songs
 "Songs" tab: search Spotify through the Worker (`/api/spotify`, secrets SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET), send a song with a note, newest 20 kept in `songs/`. Needs the `songs` rules block.
+
+## Scratch a surprise
+Home button opens a scratch card with a random quote meant for the other person; reveal, then Send / Save / Scratch another.
+Quotes live privately in `spicy/` (with a `for` tag), sends in `sent/`, saved ones in `favs/`. Quotes are added in-app ("+ Add quotes"; `## For him` / `## For her` / `## All` headings tag them). Needs those rules blocks.
