@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Scratch from './Scratch';
 import { addSpicy, markSeen, newestFirst, pickFor, sendQuote, toggleFav, useFavs, useSent, useSpicy } from './spicy';
 import { notify, shortDate, dayOf } from './fmt';
 import { otherOf } from './social';
 import { C } from './theme';
+
+const DAILY = 2;
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 
 // view: 'scratch' | 'inbox' | 'saved'
 export default function SpicyScreen({ me, start = 'scratch', onClose }) {
@@ -18,7 +22,22 @@ export default function SpicyScreen({ me, start = 'scratch', onClose }) {
   const [revealed, setRevealed] = useState(false);
   const [sentNow, setSentNow] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [used, setUsed] = useState(null); // scratches finished today (null = loading)
   const inbox = newestFirst(sent.filter((x) => x.to === me));
+
+  useEffect(() => {
+    AsyncStorage.getItem(`spicy-count-${me}`).then((v) => {
+      const c = v ? JSON.parse(v) : null;
+      setUsed(c && c.day === today() ? c.n : 0);
+    }).catch(() => setUsed(0));
+  }, [me]);
+  const onRevealed = () => {
+    setRevealed(true);
+    const n = (used || 0) + 1;
+    setUsed(n);
+    AsyncStorage.setItem(`spicy-count-${me}`, JSON.stringify({ day: today(), n })).catch(() => {});
+  };
+  const leftToday = used === null ? DAILY : Math.max(0, DAILY - used);
 
   useEffect(() => {
     if (text === null && spicy.length) setText(pickFor(spicy, me));
@@ -45,11 +64,13 @@ export default function SpicyScreen({ me, start = 'scratch', onClose }) {
           <View style={s.body}>
             {!spicy.length ? (
               <Text style={s.muted}>No quotes yet. Add some below.</Text>
+            ) : used !== null && leftToday === 0 && !revealed ? (
+              <Text style={s.done}>That's your two for today 😈{'\n'}Come back tomorrow, or check what {other} sent.</Text>
             ) : text ? (
               <>
-                <Scratch key={`${text}-${round}`} text={text} onRevealed={() => setRevealed(true)} />
+                <Scratch key={`${text}-${round}`} text={text} onRevealed={onRevealed} />
                 {!revealed ? (
-                  <Text style={s.muted}>Scratch to reveal 😈</Text>
+                  <Text style={s.muted}>Scratch to reveal 😈 · {leftToday} left today</Text>
                 ) : (
                   <View style={{ gap: 10, alignSelf: 'stretch' }}>
                     <Pressable style={[s.btn, sentNow && { opacity: 0.6 }]} onPress={send} disabled={sentNow}>
@@ -57,7 +78,7 @@ export default function SpicyScreen({ me, start = 'scratch', onClose }) {
                     </Pressable>
                     <View style={s.row2}>
                       <Pressable style={s.ghost} onPress={() => fav(text)}><Text style={s.ghostText}>{faved(text) ? '★ Saved' : '☆ Save'}</Text></Pressable>
-                      <Pressable style={s.ghost} onPress={another}><Text style={s.ghostText}>Scratch another</Text></Pressable>
+                      {leftToday > 0 ? <Pressable style={s.ghost} onPress={another}><Text style={s.ghostText}>Scratch another</Text></Pressable> : <View style={[s.ghost, { opacity: 0.5 }]}><Text style={s.ghostText}>Back tomorrow</Text></View>}
                     </View>
                   </View>
                 )}
@@ -148,6 +169,7 @@ const s = StyleSheet.create({
   tabOn: { backgroundColor: C.gold },
   tabText: { color: C.gold, fontSize: 13 },
   body: { flex: 1, justifyContent: 'center', gap: 18 },
+  done: { color: '#fff', fontSize: 19, lineHeight: 29, fontFamily: 'serif', textAlign: 'center' },
   muted: { color: C.muted, textAlign: 'center', fontSize: 13 },
   btn: { backgroundColor: C.gold, borderRadius: 999, paddingVertical: 14, alignItems: 'center' },
   btnText: { color: '#000', fontSize: 16, fontWeight: '600' },
