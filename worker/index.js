@@ -44,6 +44,9 @@ const TEXT = {
   song: (from) => ({ title: `🎵 ${from} sent you a song`, body: 'Open our app to listen ♥', channel: 'hearts' }),
   spicy: (from) => ({ title: `😈 ${from} sent you something`, body: 'Open our app ♥', channel: 'hearts' }),
   chat: (from) => ({ title: `💬 ${from}`, body: 'New message ♥', channel: 'hearts' }),
+  treat: (from) => ({ title: `🎁 ${from} wants a treat`, body: 'Rs 1,000 · open the app', channel: 'hearts' }),
+  treatsent: (from) => ({ title: `💸 ${from} sent your treat`, body: 'Tap to confirm you got it', channel: 'hearts' }),
+  treatok: (from) => ({ title: `😊 ${from} got it`, body: 'Treat received, thank you ♥', channel: 'hearts' }),
   letter: (from) => ({ title: `💌 A new letter from ${from}`, body: 'Open our app to read it', channel: 'hearts' }),
 };
 

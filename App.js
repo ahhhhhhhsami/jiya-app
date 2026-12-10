@@ -14,6 +14,8 @@ import SongsScreen from './src/SongsScreen';
 import ChatScreen from './src/ChatScreen';
 import { useChat } from './src/chat';
 import SpicyScreen from './src/SpicyScreen';
+import TreatSheet, { MoodPicker } from './src/TreatSheet';
+import { leftToday, money, moodOf, respondTreat, useMoods, useTreats } from './src/treat';
 import { useSent } from './src/spicy';
 import { otherOf, sendPing, useIncomingPing, useMe } from './src/social';
 import { timeAgo } from './src/fmt';
@@ -110,6 +112,18 @@ export default function App() {
   const numbers = usePhones(unlocked && !!me);
   const [calling, setCalling] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [treatOpen, setTreatOpen] = useState(false);
+  const [moodOpen, setMoodOpen] = useState(null); // null | { title }
+  const treats = useTreats(unlocked && !!me);
+  const moods = useMoods(unlocked && !!me);
+  const incoming = me ? treats.find((t) => t.to === me && t.status === 'pending') : null;
+  const toConfirm = me ? treats.find((t) => t.from === me && t.status === 'sent') : null;
+  const act = (t, status) => respondTreat(t, status, me).then(() => {
+    if (status === 'received') setMoodOpen({ title: "Mood set to Happy 😊 — change it?" });
+  }).catch(() => {
+    const msg = "Couldn't update. Check the internet.";
+    if (Platform.OS === 'web') window.alert(msg); else Alert.alert('Oops', msg);
+  });
   const [spicy, setSpicy] = useState(null); // null | 'scratch' | 'inbox'
   const sentAll = useSent(unlocked && !!me);
   const unseen = me ? sentAll.filter((x) => x.to === me && !x.seenAt).length : 0;
@@ -188,6 +202,25 @@ export default function App() {
             </View>
           </Pressable>
         )}
+        {unlocked && me && incoming ? (
+          <View style={s.alertCard}>
+            <Text style={s.alertTitle}>{moodOf(incoming.mood).e} {incoming.from} would love a treat</Text>
+            <Text style={s.bannerSub}>{money(incoming.amount)} · feeling {moodOf(incoming.mood).t.toLowerCase()}</Text>
+            <View style={s.alertRow}>
+              <Pressable style={[s.alertBtn, s.alertPrimary]} onPress={() => act(incoming, 'sent')}><Text style={s.alertPrimaryText}>I sent it</Text></Pressable>
+              <Pressable style={s.alertBtn} onPress={() => act(incoming, 'declined')}><Text style={s.alertText}>Not now</Text></Pressable>
+            </View>
+          </View>
+        ) : null}
+        {unlocked && me && toConfirm ? (
+          <View style={s.alertCard}>
+            <Text style={s.alertTitle}>💸 {toConfirm.to} says {money(toConfirm.amount)} is on its way</Text>
+            <Text style={s.bannerSub}>Did you get it?</Text>
+            <View style={s.alertRow}>
+              <Pressable style={[s.alertBtn, s.alertPrimary]} onPress={() => act(toConfirm, 'received')}><Text style={s.alertPrimaryText}>Received ✓</Text></Pressable>
+            </View>
+          </View>
+        ) : null}
         {tab === 'memories' ? (
           <MemoriesScreen member={member} />
         ) : tab === 'chat' ? (
@@ -255,10 +288,28 @@ export default function App() {
               <View style={s.grid}>
                 <Tile icon="phone" title={`Call ${otherOf(me)}`} sub="Phone, voice or video" onPress={() => setCalling(true)} />
                 <Tile icon="heart" title={justSent ? 'Sent ✓' : 'Thinking of you'} sub={justSent ? `${otherOf(me)} will see it` : `Send ${otherOf(me)} a heart`} onPress={sendHeart} />
-                <Tile icon="gift" title="Scratch a surprise" sub={unseen ? `${unseen} new from ${otherOf(me)}` : 'Two cards a day'} badge={unseen} onPress={() => setSpicy(unseen ? 'inbox' : 'scratch')} />
+                <Tile icon="star" title="Scratch a surprise" sub={unseen ? `${unseen} new from ${otherOf(me)}` : 'Two cards a day'} badge={unseen} onPress={() => setSpicy(unseen ? 'inbox' : 'scratch')} />
+                <Tile icon="gift" title="Treat me!" sub={`${leftToday(treats, me)} of 2 left today`} onPress={() => setTreatOpen(true)} />
                 <Tile icon="map-pin" title="Share location" sub={share.on ? 'On · updates every 15 min' : 'Off'} onPress={share.toggle} />
               </View>
               {call.note ? <Text style={s.hint}>{call.note}</Text> : null}
+
+              <View style={s.card}>
+                <Text style={s.eyebrow}>MOODS</Text>
+                {[otherOf(me), me].map((n) => {
+                  const mo = moods[n] ? moodOf(moods[n].mood) : null;
+                  return (
+                    <Pressable key={n} style={s.person} onPress={n === me ? () => setMoodOpen({ title: 'How are you feeling?' }) : undefined}>
+                      <View style={s.avatar}><Text style={{ fontSize: 20 }}>{mo ? mo.e : '·'}</Text></View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.who}>{n === me ? 'You' : n}</Text>
+                        <Text style={s.hint}>{mo ? `${mo.t} · ${timeAgo(moods[n].at?.seconds ?? Date.now() / 1000)}` : n === me ? 'Tap to set your mood' : 'Not set yet'}</Text>
+                      </View>
+                      {n === me ? <Feather name="edit-2" size={16} color={C.muted} /> : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
 
               <View style={s.card}>
                 <Text style={s.eyebrow}>WHERE WE ARE</Text>
@@ -310,6 +361,8 @@ export default function App() {
           </Pressable>
         </Modal>
 
+        {treatOpen && me ? <TreatSheet me={me} treats={treats} currentMood={moods[me]?.mood} onClose={() => setTreatOpen(false)} /> : null}
+        {moodOpen && me ? <MoodPicker me={me} current={moods[me]?.mood} title={moodOpen.title} onClose={() => setMoodOpen(null)} /> : null}
         {spicy && me ? <SpicyScreen me={me} start={spicy} onClose={() => setSpicy(null)} /> : null}
         {calling && me ? <CallSheet me={me} other={otherOf(me)} numbers={numbers} call={call} onClose={() => setCalling(false)} /> : null}
         {unlocked && me ? <CallLayer call={call} /> : null}
@@ -393,6 +446,13 @@ const s = StyleSheet.create({
   bannerIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
   bannerText: { color: C.text, fontSize: 15, fontWeight: '600' },
   bannerSub: { color: C.muted, fontSize: 12, marginTop: 1 },
+  alertCard: { backgroundColor: C.card, borderColor: C.gold, borderWidth: 1, margin: 14, marginBottom: 0, borderRadius: 16, padding: 14, gap: 6 },
+  alertTitle: { color: C.text, fontSize: 15, fontWeight: '700' },
+  alertRow: { flexDirection: 'row', gap: 10, marginTop: 6 },
+  alertBtn: { flex: 1, borderColor: C.border, borderWidth: 1, borderRadius: 12, paddingVertical: 11, alignItems: 'center' },
+  alertPrimary: { backgroundColor: C.gold, borderColor: C.gold },
+  alertText: { color: C.muted, fontSize: 14 },
+  alertPrimaryText: { color: C.onAccent, fontSize: 14, fontWeight: '700' },
   tabs: { flexDirection: 'row', borderTopColor: C.border, borderTopWidth: 1, backgroundColor: '#0f0f13' },
   tab: { flex: 1, alignItems: 'center', paddingTop: 10, paddingBottom: 8, gap: 3 },
   tabText: { color: C.dim, fontSize: 11, fontWeight: '500' },

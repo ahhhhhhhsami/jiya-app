@@ -96,3 +96,6 @@ Quotes live privately in `spicy/` (with a `for` tag), sends in `sent/`, saved on
 
 ## Look
 Modern dark theme (`src/theme.js`): near-black surfaces with one rose accent, Feather icons (`@expo/vector-icons`), bottom tab bar, tile-based Home, settings sheet. The background photo shows only on Home, dimmed.
+
+## Treat me! and moods
+Home → "Treat me!": ask the other for Rs 1,000, max 2 a day (`treats/{from}_{date}_{1|2}` ids enforce it in the rules). Other taps "I sent it" → requester taps "Received ✓" (mood becomes Happy, editable). Moods live in `moods/{name}`. No money moves through the app. Amount and limit: `treat` in `src/config.js` (rules also pin the amount to 1000).

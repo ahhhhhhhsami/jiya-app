@@ -63,3 +63,6 @@ export const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.
 export const pushApi = 'https://jiya-app.mughalsam97.workers.dev';
 // Public web-push key from Firebase → Project settings → Cloud Messaging → Web configuration.
 export const vapidKey = 'BOVjvROQTnycIgGesTWKKXjSMoPoSTs-ORb70jZ50fnO-uhyT7lF6ZjVryBYe_c4y2E1ln71Os003Z3gHQPz-As';
+
+// "Treat me!" requests: this amount, this many per person per day.
+export const treat = { amount: 1000, perDay: 2, currency: 'Rs' };

@@ -166,5 +166,31 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['at'])
         && request.resource.data.at == request.time;
     }
+
+    match /treats/{id} {
+      allow read: if isMember();
+      allow create: if isMember()
+        && id.matches('(Sami|Jiya)_[0-9]{4}-[0-9]{2}-[0-9]{2}_[12]')
+        && id.split('_')[0] == request.resource.data.from
+        && request.resource.data.keys().hasOnly(['from', 'to', 'amount', 'mood', 'status', 'createdAt'])
+        && request.resource.data.from in ['Sami', 'Jiya']
+        && request.resource.data.to in ['Sami', 'Jiya']
+        && request.resource.data.from != request.resource.data.to
+        && request.resource.data.amount == 1000
+        && request.resource.data.status == 'pending'
+        && request.resource.data.mood is string && request.resource.data.mood.size() <= 20;
+      allow update: if isMember()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'sentAt', 'receivedAt'])
+        && request.resource.data.status in ['sent', 'received', 'declined'];
+    }
+
+    match /moods/{name} {
+      allow read: if isMember();
+      allow create, update: if isMember()
+        && name in ['Sami', 'Jiya']
+        && request.resource.data.keys().hasOnly(['mood', 'at'])
+        && request.resource.data.mood is string && request.resource.data.mood.size() <= 20
+        && request.resource.data.at == request.time;
+    }
   }
 }
