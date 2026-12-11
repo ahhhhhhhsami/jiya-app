@@ -130,7 +130,7 @@ function Chat({ me, chat }) {
 
   let lastDay = '';
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView ref={scroller} contentContainerStyle={s.list} keyboardShouldPersistTaps="handled">
         {!messages.length && <Text style={s.empty}>Say something sweet to {other} ♥</Text>}
         {messages.map((m) => {
