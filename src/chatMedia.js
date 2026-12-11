@@ -10,7 +10,7 @@ const MAX_IMAGE_ORIGINAL = 10 * 1024 * 1024; // Cloudinary free plan limit per i
 export const thumbUrl = (url) => url.replace('/upload/', '/upload/w_600,c_limit,q_auto,f_auto/');
 export const fullUrl = (url, orig) => (orig ? url : url.replace('/upload/', '/upload/q_auto,f_auto/'));
 
-function upload(asset, type, onPercent) {
+export function upload(asset, type, onPercent) {
   return new Promise((resolve, reject) => {
     (async () => {
       const form = new FormData();
@@ -87,3 +87,6 @@ export const STICKERS = [
   { id: 'home', e: '🏠', t: 'Come home' }, { id: 'kisses', e: '💋', t: 'Kisses' },
 ];
 export const stickerOf = (id) => STICKERS.find((x) => x.id === id);
+
+// Voice notes are stored as audio files; Cloudinary re-encodes them to MP3 on the fly so they play on every phone.
+export const audioSrc = (url) => (url.includes('/upload/') ? url.replace('/upload/', '/upload/f_mp3/').replace(/\.[a-z0-9]+$/i, '.mp3') : url);

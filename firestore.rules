@@ -151,10 +151,10 @@ service cloud.firestore {
     match /chat/{id} {
       allow read, delete: if isMember();
       allow create: if isMember()
-        && request.resource.data.keys().hasOnly(['text', 'from', 'createdAt', 'kind', 'url', 'w', 'h', 'orig'])
+        && request.resource.data.keys().hasOnly(['text', 'from', 'createdAt', 'kind', 'url', 'w', 'h', 'orig', 'dur'])
         && request.resource.data.text is string && request.resource.data.text.size() <= 2000
         && ('kind' in request.resource.data || request.resource.data.text.size() > 0)
-        && (!('kind' in request.resource.data) || request.resource.data.kind in ['image', 'video', 'sticker'])
+        && (!('kind' in request.resource.data) || request.resource.data.kind in ['image', 'video', 'sticker', 'audio'])
         && (!('url' in request.resource.data) || (request.resource.data.url is string && request.resource.data.url.size() < 600))
         && request.resource.data.from in ['Sami', 'Jiya'];
     }

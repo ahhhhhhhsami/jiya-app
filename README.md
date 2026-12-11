@@ -99,3 +99,6 @@ Modern dark theme (`src/theme.js`): near-black surfaces with one rose accent, Fe
 
 ## Treat me! and moods
 Home → "Treat me!": ask the other for Rs 1,000, max 2 a day (`treats/{from}_{date}_{1|2}` ids enforce it in the rules). Other taps "I sent it" → requester taps "Received ✓" (mood becomes Happy, editable). Moods live in `moods/{name}`. No money moves through the app. Amount and limit: `treat` in `src/config.js` (rules also pin the amount to 1000).
+
+## Voice notes
+In Chat, tap the mic (shown when the text box is empty) to record, ➤ to send, 🗑 to cancel (max 5 min). Stored on Cloudinary (resource type `video`), played back as MP3 on every phone. Needs the updated `chat` Firestore rules (`dur`, kind `audio`) and mic permission.

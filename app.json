@@ -57,7 +57,13 @@
           "cameraPermission": "Video calls with your love."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Record voice notes for your love."
+        }
+      ]
     ]
   }
 }
