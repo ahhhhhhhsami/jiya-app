@@ -20,7 +20,10 @@
         "ACCESS_BACKGROUND_LOCATION",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_LOCATION",
-        "REQUEST_INSTALL_PACKAGES"
+        "REQUEST_INSTALL_PACKAGES",
+        "RECORD_AUDIO",
+        "MODIFY_AUDIO_SETTINGS",
+        "CAMERA"
       ],
       "googleServicesFile": "./google-services.json"
     },
@@ -46,8 +49,8 @@
         "expo-image-picker",
         {
           "photosPermission": "Choose photos for our memories.",
-          "cameraPermission": false,
-          "microphonePermission": false
+          "cameraPermission": "Take photos to share with your love.",
+          "microphonePermission": "Record sound with your videos."
         }
       ],
       [
