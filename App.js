@@ -5,7 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Feather } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { couple, fallbackQuotes } from './src/config';
-import { daysTogether, daysToAnniversary, quoteOfTheDay } from './src/dates';
+import { daysToAnniversary, quoteOfTheDay, togetherSince } from './src/dates';
 import { useContent } from './src/useContent';
 import { checkForUpdate, downloadAndInstall } from './src/updater';
 import MemoriesScreen from './src/MemoriesScreen';
@@ -183,7 +183,7 @@ export default function App() {
   };
 
   const quote = settings.todayNote || (usedToday ? extra.text : baseQuote);
-  const together = daysTogether(couple.anniversary, Number(settings.startYear) || couple.startYear, now);
+  const together = togetherSince(couple.together, now);
   const left = daysToAnniversary(couple.anniversary, now);
 
   return (
@@ -264,13 +264,26 @@ export default function App() {
               ))}
           </View>
 
+          {together && (
+            <View style={[s.card, s.togetherCard]}>
+              <Text style={s.statLabel}>Together since 17 March 2024 ♥</Text>
+              <Text style={s.togetherNumber}>{together.days.toLocaleString()}</Text>
+              <Text style={s.togetherDays}>days together</Text>
+              <Text style={s.togetherSub}>
+                {[
+                  together.years ? `${together.years} ${together.years === 1 ? 'year' : 'years'}` : null,
+                  together.months ? `${together.months} ${together.months === 1 ? 'month' : 'months'}` : null,
+                  `${together.extra} ${together.extra === 1 ? 'day' : 'days'}`,
+                ].filter(Boolean).join(' · ')}
+              </Text>
+              <View style={s.togetherLine} />
+              <Text style={s.statLabel}>
+                Day {together.next.toLocaleString()} is in {together.nextIn} {together.nextIn === 1 ? 'day' : 'days'}
+              </Text>
+            </View>
+          )}
+
           <View style={s.statRow}>
-            {together !== null && (
-              <View style={[s.card, s.stat]}>
-                <Text style={s.number}>{together}</Text>
-                <Text style={s.statLabel}>days together</Text>
-              </View>
-            )}
             <View style={[s.card, s.stat]}>
               {left === 0 ? (
                 <Text style={s.statLabel}>Happy Anniversary ♥</Text>
@@ -427,6 +440,11 @@ const s = StyleSheet.create({
   quote: { color: C.text, fontSize: 20, lineHeight: 30, fontWeight: '500' },
   linkText: { color: C.gold, fontSize: 14, fontWeight: '600' },
   hint: { color: C.dim, fontSize: 13 },
+  togetherCard: { alignItems: 'center', gap: 4, paddingVertical: 20 },
+  togetherNumber: { color: C.text, fontSize: 54, fontWeight: '700', letterSpacing: -1, marginTop: 4 },
+  togetherDays: { color: C.gold, fontSize: 16, fontWeight: '600' },
+  togetherSub: { color: C.text, fontSize: 15, marginTop: 4 },
+  togetherLine: { height: 1, alignSelf: 'stretch', backgroundColor: C.border, marginVertical: 10 },
   statRow: { flexDirection: 'row', gap: 14 },
   stat: { flex: 1, gap: 2 },
   number: { color: C.text, fontSize: 34, fontWeight: '700' },

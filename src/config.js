@@ -13,6 +13,7 @@ export const couple = {
   anniversary: { day: 27, month: 8 }, // 27 August
   // Year your story started, e.g. 2023. Can also be set live in Firestore: settings/main > startYear
   startYear: null,
+  together: { year: 2024, month: 3, day: 17 }, // together since 17 March 2024
 };
 
 // Built-in quotes (shown even offline). Quotes added in Firebase are added to this list.
