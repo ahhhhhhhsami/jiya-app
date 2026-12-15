@@ -1,15 +1,24 @@
 // Shows notifications on the iPhone web app when it is closed.
-importScripts('https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging-compat.js');
-firebase.initializeApp({
-  apiKey: 'AIzaSyBA0__7ActqZgllMWl3rrXaZPeRDKQlvFk',
-  authDomain: 'jiya-app-ba523.firebaseapp.com',
-  projectId: 'jiya-app-ba523',
-  messagingSenderId: '730344000073',
-  appId: '1:730344000073:web:c54284da97f5e93e3d0d98',
+// Messages from the Worker are data-only; showing the notification here is what iOS requires.
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+
+self.addEventListener('push', (e) => {
+  let p = {};
+  try { p = e.data ? e.data.json() : {}; } catch { p = {}; }
+  const d = p.data || p.notification || p;
+  e.waitUntil(self.registration.showNotification(d.title || 'Jiya', {
+    body: d.body || 'Open the app ♥',
+    tag: d.tag || 'jiya',
+    renotify: true,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    data: { url: d.url || '/' },
+  }));
 });
-firebase.messaging();
+
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => (l.length ? l[0].focus() : clients.openWindow('/'))));
+  const url = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => (l.length ? l[0].focus() : self.clients.openWindow(url))));
 });

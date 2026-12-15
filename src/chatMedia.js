@@ -28,7 +28,10 @@ export function upload(asset, type, onPercent) {
         let json = {};
         try { json = JSON.parse(xhr.responseText); } catch { /* handled below */ }
         if (xhr.status >= 200 && xhr.status < 300 && json.secure_url) resolve(json);
-        else reject(new Error(json.error?.message || `Upload failed (${xhr.status}).`));
+        else {
+          const msg = json.error?.message || `Upload failed (${xhr.status}).`;
+          reject(new Error(/format|not allowed|extension/i.test(msg) ? `${msg} (In Cloudinary, open upload preset "${cloudinary.uploadPreset}" and clear "Allowed formats".)` : msg));
+        }
       };
       xhr.send(form);
     })().catch(reject);

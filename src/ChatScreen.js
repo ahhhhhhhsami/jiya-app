@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
 import { Feather } from '@expo/vector-icons';
@@ -32,7 +32,20 @@ const dayLabel = (ts) => {
 function Chat({ me, chat }) {
   const other = otherOf(me);
   const { messages, seen } = chat;
-  const { send, sendMedia, sendSticker, markRead } = useChatActions(me, messages);
+  const { send, sendMedia, sendSticker, react, markRead } = useChatActions(me, messages);
+  const [menu, setMenu] = useState(null);
+  const [replyTo, setReplyTo] = useState(null);
+  const ys = useRef({});
+  const input = useRef(null);
+  const takeReply = () => {
+    if (!replyTo) return {};
+    const r = { reply: { id: replyTo.id, from: replyTo.from, text: previewOf(replyTo) } };
+    setReplyTo(null);
+    return r;
+  };
+  const startReply = (m) => { setMenu(null); setReplyTo(m); setTimeout(() => input.current?.focus(), 50); };
+  const jumpTo = (id) => { const y = ys.current[id]; if (y !== undefined) scroller.current?.scrollTo({ y: Math.max(0, y - 60), animated: true }); };
+  const pickReaction = async (m, e) => { setMenu(null); try { await react(m.id, e); } catch { notify("Couldn't react. Check the internet."); } };
   const [sheet, setSheet] = useState(false);
   const [original, setOriginal] = useState(false);
   const [status, setStatus] = useState(null);
@@ -87,7 +100,7 @@ function Chat({ me, chat }) {
         const r = await upload({ uri, mimeType: 'audio/mp4', fileName: 'voice.m4a' }, 'video', (pct) => setStatus({ i: 1, n: 1, pct }));
         url = r.secure_url;
       }
-      await sendMedia({ kind: 'audio', url, dur });
+      await sendMedia({ kind: 'audio', url, dur, ...takeReply() });
       setStatus(null);
     } catch (e) {
       setStatus(null);
@@ -107,7 +120,7 @@ function Chat({ me, chat }) {
     const t = text;
     if (!t.trim()) return;
     setText('');
-    try { await send(t); } catch { setText(t); notify("Couldn't send. Check the internet."); }
+    try { await send(t, takeReply()); } catch { setText(t); notify("Couldn't send. Check the internet."); }
   };
 
   const attach = async () => {
@@ -115,7 +128,8 @@ function Chat({ me, chat }) {
     try {
       const res = await pickAndUpload({ original, onStatus: setStatus });
       if (!res) return setStatus(null);
-      for (const it of res.items) await sendMedia(it);
+      const rp = takeReply();
+      for (const it of res.items) await sendMedia({ ...it, ...rp });
       setStatus(null);
       if (res.skipped) notify(`${res.skipped} item${res.skipped > 1 ? 's' : ''} couldn't be sent${res.error ? `: ${res.error}` : '.'}`);
     } catch (e) {
@@ -125,7 +139,7 @@ function Chat({ me, chat }) {
   };
   const sticker = async (id) => {
     setSheet(false);
-    try { await sendSticker(id); } catch { notify("Couldn't send the sticker."); }
+    try { await sendSticker(id, takeReply()); } catch { notify("Couldn't send the sticker."); }
   };
 
   let lastDay = '';
@@ -139,34 +153,9 @@ function Chat({ me, chat }) {
           const header = day !== lastDay;
           lastDay = day;
           return (
-            <View key={m.id}>
+            <View key={m.id} onLayout={(e) => { ys.current[m.id] = e.nativeEvent.layout.y; }}>
               {header && <Text style={s.day}>{day}</Text>}
-              <View style={[s.row, mine ? s.rowMine : s.rowOther]}>
-                {m.kind === 'sticker' && stickerOf(m.text) ? (
-                  <View style={[s.sticker, mine ? s.stickerMine : s.stickerTheirs]}>
-                    <Text style={s.stickerEmoji}>{stickerOf(m.text).e}</Text>
-                    <Text style={s.stickerText}>{stickerOf(m.text).t}</Text>
-                    <Text style={s.time}>{hm(m.createdAt)}</Text>
-                  </View>
-                ) : m.kind === 'audio' ? (
-                  <View style={[s.bubble, s.voiceBubble, mine ? s.mine : s.theirs]}>
-                    <VoiceNote m={m} />
-                    <Text style={s.time}>{hm(m.createdAt)}</Text>
-                  </View>
-                ) : m.kind === 'image' || m.kind === 'video' ? (
-                  <Pressable onPress={() => setView(m)} style={[s.media, mine ? s.mine : s.theirs]}>
-                    <Image source={{ uri: m.kind === 'video' ? posterUrl(m.url) : thumbUrl(m.url) }} style={[s.mediaImg, { aspectRatio: m.w && m.h ? Math.min(Math.max(m.w / m.h, 0.6), 1.8) : 1 }]} resizeMode="cover" />
-                    {m.kind === 'video' && <View style={s.play}><Text style={s.playText}>▶</Text></View>}
-                    {m.orig && <Text style={s.origTag}>HD</Text>}
-                    <Text style={s.mediaTime}>{hm(m.createdAt)}</Text>
-                  </Pressable>
-                ) : (
-                  <View style={[s.bubble, mine ? s.mine : s.theirs]}>
-                    <Text style={s.text} selectable>{m.text}</Text>
-                    <Text style={s.time}>{hm(m.createdAt)}</Text>
-                  </View>
-                )}
-              </View>
+              <Msg m={m} mine={mine} me={me} hm={hm} onLong={() => setMenu(m)} onReply={() => startReply(m)} onView={() => setView(m)} onQuote={jumpTo} />
               {mine && lastMine && lastMine.id === m.id && (m.createdAt?.seconds ?? 0) <= otherSeen && <Text style={s.seen}>Seen ✓</Text>}
             </View>
           );
@@ -176,6 +165,16 @@ function Chat({ me, chat }) {
         <View style={s.status}>
           <ActivityIndicator color={C.gold} />
           <Text style={s.statusText}>Sending {status.i} of {status.n}{status.pct ? ` · ${status.pct}%` : '…'}</Text>
+        </View>
+      )}
+      {replyTo && !rec && (
+        <View style={s.replyBar}>
+          <View style={s.replyAccent} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.replyWho}>Replying to {replyTo.from === me ? 'yourself' : replyTo.from}</Text>
+            <Text style={s.replyText} numberOfLines={1}>{previewOf(replyTo)}</Text>
+          </View>
+          <Pressable onPress={() => setReplyTo(null)} hitSlop={10}><Feather name="x" size={18} color={C.muted} /></Pressable>
         </View>
       )}
       {rec ? (
@@ -192,6 +191,7 @@ function Chat({ me, chat }) {
         <View style={s.bar}>
           <Pressable style={s.plus} onPress={() => setSheet(true)} disabled={!!status}><Text style={s.plusText}>＋</Text></Pressable>
           <TextInput
+            ref={input}
             style={s.input}
             value={text}
             onChangeText={setText}
@@ -232,29 +232,138 @@ function Chat({ me, chat }) {
           </Pressable>
         </Pressable>
       </Modal>
+      <Modal transparent animationType="fade" visible={!!menu} onRequestClose={() => setMenu(null)}>
+        <Pressable style={s.menuOverlay} onPress={() => setMenu(null)}>
+          {menu && (
+            <Pressable style={s.menu} onPress={() => {}}>
+              <View style={s.emojiRow}>
+                {REACTIONS.map((e) => (
+                  <Pressable key={e} onPress={() => pickReaction(menu, e)} style={[s.emojiBtn, menu.reactions?.[me] === e && s.emojiOn]}>
+                    <Text style={s.emojiTxt}>{e}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Pressable style={s.menuItem} onPress={() => startReply(menu)}>
+                <Feather name="corner-up-left" size={18} color={C.text} /><Text style={s.menuText}>Reply</Text>
+              </Pressable>
+            </Pressable>
+          )}
+        </Pressable>
+      </Modal>
       {view && <MediaViewer m={view} onClose={() => setView(null)} />}
     </KeyboardAvoidingView>
+  );
+}
+
+const REACTIONS = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
+
+const previewOf = (m) => {
+  if (m.kind === 'sticker') { const st = stickerOf(m.text); return st ? `${st.e} ${st.t}` : 'Sticker'; }
+  if (m.kind === 'image') return '📷 Photo';
+  if (m.kind === 'video') return '🎥 Video';
+  if (m.kind === 'audio') return '🎤 Voice note';
+  return (m.text || '').slice(0, 120);
+};
+
+// Drag a message to the right to reply, like WhatsApp.
+function Swipe({ children, onReply }) {
+  const x = useRef(new Animated.Value(0)).current;
+  const cb = useRef(onReply);
+  cb.current = onReply;
+  const pan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => g.dx > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+    onPanResponderMove: (_, g) => x.setValue(Math.min(Math.max(g.dx, 0), 80)),
+    onPanResponderRelease: (_, g) => {
+      if (g.dx > 60) cb.current();
+      Animated.spring(x, { toValue: 0, useNativeDriver: false }).start();
+    },
+    onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: false }).start(),
+  })).current;
+  const op = x.interpolate({ inputRange: [0, 60], outputRange: [0, 1], extrapolate: 'clamp' });
+  return (
+    <View>
+      <Animated.View style={[s.swipeIcon, { opacity: op }]}><Feather name="corner-up-left" size={18} color={C.muted} /></Animated.View>
+      <Animated.View style={{ transform: [{ translateX: x }] }} {...pan.panHandlers}>{children}</Animated.View>
+    </View>
+  );
+}
+
+function Msg({ m, mine, me, hm, onLong, onReply, onView, onQuote }) {
+  const rx = Object.values(m.reactions || {}).filter(Boolean);
+  const uniq = [...new Set(rx)];
+  let body;
+  if (m.kind === 'sticker' && stickerOf(m.text)) {
+    body = (
+      <Pressable onLongPress={onLong} delayLongPress={300} style={[s.sticker, mine ? s.stickerMine : s.stickerTheirs]}>
+        <Text style={s.stickerEmoji}>{stickerOf(m.text).e}</Text>
+        <Text style={s.stickerText}>{stickerOf(m.text).t}</Text>
+        <Text style={s.time}>{hm(m.createdAt)}</Text>
+      </Pressable>
+    );
+  } else if (m.kind === 'audio') {
+    body = (
+      <Pressable onLongPress={onLong} delayLongPress={300} style={[s.bubble, s.voiceBubble, mine ? s.mine : s.theirs]}>
+        <VoiceNote m={m} onLong={onLong} />
+        <Text style={s.time}>{hm(m.createdAt)}</Text>
+      </Pressable>
+    );
+  } else if (m.kind === 'image' || m.kind === 'video') {
+    body = (
+      <Pressable onPress={onView} onLongPress={onLong} delayLongPress={300} style={[s.media, mine ? s.mine : s.theirs]}>
+        <Image source={{ uri: m.kind === 'video' ? posterUrl(m.url) : thumbUrl(m.url) }} style={[s.mediaImg, { aspectRatio: m.w && m.h ? Math.min(Math.max(m.w / m.h, 0.6), 1.8) : 1 }]} resizeMode="cover" />
+        {m.kind === 'video' && <View style={s.play}><Text style={s.playText}>▶</Text></View>}
+        {m.orig && <Text style={s.origTag}>HD</Text>}
+        <Text style={s.mediaTime}>{hm(m.createdAt)}</Text>
+      </Pressable>
+    );
+  } else {
+    body = (
+      <Pressable onLongPress={onLong} delayLongPress={300} style={[s.bubble, mine ? s.mine : s.theirs]}>
+        <Text style={s.text} selectable>{m.text}</Text>
+        <Text style={s.time}>{hm(m.createdAt)}</Text>
+      </Pressable>
+    );
+  }
+  return (
+    <Swipe onReply={onReply}>
+      <View style={[s.row, mine ? s.rowMine : s.rowOther]}>
+        <View style={{ maxWidth: '82%', alignItems: mine ? 'flex-end' : 'flex-start' }}>
+          {m.reply && (
+            <Pressable onPress={() => onQuote(m.reply.id)} style={[s.quote, mine ? s.quoteMine : s.quoteTheirs]}>
+              <Text style={s.quoteWho} numberOfLines={1}>{m.reply.from === me ? 'You' : m.reply.from}</Text>
+              <Text style={s.quoteText} numberOfLines={2}>{m.reply.text}</Text>
+            </Pressable>
+          )}
+          {body}
+          {uniq.length > 0 && (
+            <Pressable onPress={onLong} style={s.rx}>
+              <Text style={s.rxText}>{uniq.join('')}{rx.length > 1 && uniq.length === 1 ? ` ${rx.length}` : ''}</Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+    </Swipe>
   );
 }
 
 const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
 
 // Loads the audio only when first played, so a long chat doesn't open dozens of players.
-function VoiceNote({ m }) {
+function VoiceNote({ m, onLong }) {
   const [active, setActive] = useState(false);
   if (!active) {
     return (
-      <Pressable style={s.voiceRow} onPress={() => setActive(true)}>
+      <Pressable style={s.voiceRow} onPress={() => setActive(true)} onLongPress={onLong} delayLongPress={300}>
         <View style={s.voiceBtn}><Feather name="play" size={18} color={C.onAccent} /></View>
         <View style={s.voiceTrack}><View style={s.voiceFill} /></View>
         <Text style={s.voiceTime}>{clock(m.dur || 0)}</Text>
       </Pressable>
     );
   }
-  return <ActiveVoice m={m} />;
+  return <ActiveVoice m={m} onLong={onLong} />;
 }
 
-function ActiveVoice({ m }) {
+function ActiveVoice({ m, onLong }) {
   const player = useAudioPlayer(audioSrc(m.url));
   const st = useAudioPlayerStatus(player);
   const total = st.duration || m.dur || 0;
@@ -263,7 +372,7 @@ function ActiveVoice({ m }) {
   useEffect(() => { if (st.didJustFinish) player.seekTo(0).catch(() => {}); }, [st.didJustFinish]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = () => { if (st.playing) player.pause(); else player.play(); };
   return (
-    <Pressable style={s.voiceRow} onPress={toggle}>
+    <Pressable style={s.voiceRow} onPress={toggle} onLongPress={onLong} delayLongPress={300}>
       <View style={s.voiceBtn}><Feather name={st.playing ? 'pause' : 'play'} size={18} color={C.onAccent} /></View>
       <View style={s.voiceTrack}><View style={[s.voiceFill, { width: `${pct * 100}%` }]} /></View>
       <Text style={s.voiceTime}>{clock(st.playing || st.currentTime ? st.currentTime : total)}</Text>
@@ -272,7 +381,7 @@ function ActiveVoice({ m }) {
 }
 
 function Clip({ m }) {
-  const player = useVideoPlayer(m.orig ? m.url : playUrl(m.url), (p) => { p.loop = false; });
+  const player = useVideoPlayer(m.orig && /\.mp4$/i.test(m.url) ? m.url : playUrl(m.url), (p) => { p.loop = false; });
   return <VideoView player={player} style={{ width: '100%', aspectRatio: m.w && m.h ? m.w / m.h : 16 / 9, maxHeight: '80%' }} nativeControls contentFit="contain" />;
 }
 
@@ -288,6 +397,26 @@ function MediaViewer({ m, onClose }) {
 }
 
 const s = StyleSheet.create({
+  swipeIcon: { position: 'absolute', left: 8, top: 0, bottom: 0, justifyContent: 'center' },
+  quote: { borderRadius: 12, paddingVertical: 6, paddingHorizontal: 10, marginBottom: 3, borderLeftWidth: 3, borderLeftColor: C.gold, maxWidth: '100%' },
+  quoteMine: { backgroundColor: 'rgba(142,43,78,0.45)' },
+  quoteTheirs: { backgroundColor: C.surface2 },
+  quoteWho: { color: C.gold, fontSize: 12, fontWeight: '600' },
+  quoteText: { color: C.muted, fontSize: 13 },
+  rx: { marginTop: -8, backgroundColor: C.surface2, borderColor: C.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 7, paddingVertical: 2, zIndex: 2 },
+  rxText: { fontSize: 14, color: C.text },
+  replyBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: 'rgba(8,3,10,0.9)', borderTopColor: C.border, borderTopWidth: 1 },
+  replyAccent: { width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: C.gold },
+  replyWho: { color: C.gold, fontSize: 12, fontWeight: '600' },
+  replyText: { color: C.muted, fontSize: 13 },
+  menuOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', padding: 24 },
+  menu: { backgroundColor: C.solid, borderColor: C.border, borderWidth: 1, borderRadius: 22, padding: 10, gap: 6, minWidth: 260 },
+  emojiRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  emojiBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  emojiOn: { backgroundColor: C.surface2, borderColor: C.gold, borderWidth: 1 },
+  emojiTxt: { fontSize: 26 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderTopColor: C.border, borderTopWidth: 1 },
+  menuText: { color: C.text, fontSize: 16 },
   voiceBubble: { minWidth: 220 },
   voiceRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   voiceBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },

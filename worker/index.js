@@ -44,6 +44,7 @@ const TEXT = {
   song: (from) => ({ title: `🎵 ${from} sent you a song`, body: 'Open our app to listen ♥', channel: 'hearts' }),
   spicy: (from) => ({ title: `😈 ${from} sent you something`, body: 'Open our app ♥', channel: 'hearts' }),
   chat: (from) => ({ title: `💬 ${from}`, body: 'New message ♥', channel: 'hearts' }),
+  react: (from) => ({ title: `💬 ${from}`, body: 'Reacted to your message ♥', channel: 'hearts' }),
   treat: (from) => ({ title: `🎁 ${from} wants a treat`, body: 'Rs 1,000 · open the app', channel: 'hearts' }),
   treatsent: (from) => ({ title: `💸 ${from} sent your treat`, body: 'Tap to confirm you got it', channel: 'hearts' }),
   treatok: (from) => ({ title: `😊 ${from} got it`, body: 'Treat received, thank you ♥', channel: 'hearts' }),
@@ -76,14 +77,15 @@ async function handleNotify(request, env) {
       android: { priority: 'HIGH', ttl: kind === 'call' ? '45s' : '86400s', notification: { channel_id: msg.channel, sound: 'default' } } });
   }
   if (f.web?.stringValue) {
-    sends.push({ token: f.web.stringValue, notification: { title: msg.title, body: msg.body },
-      webpush: { headers: { Urgency: 'high', TTL: kind === 'call' ? '45' : '86400' }, fcm_options: { link: url } } });
+    // Data-only: the service worker shows the notification itself, which is what iOS needs when the app is closed.
+    sends.push({ token: f.web.stringValue, data: { title: msg.title, body: msg.body, url, tag: kind },
+      webpush: { headers: { Urgency: 'high', TTL: kind === 'call' ? '45' : '86400' } } });
   }
   const results = await Promise.all(sends.map((m) =>
     fetch(`https://fcm.googleapis.com/v1/projects/${pid}/messages:send`, {
       method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ message: m }),
-    }).then((r) => r.ok)));
-  return json({ sent: results.filter(Boolean).length });
+    }).then(async (r) => (r.ok ? 'ok' : `${r.status} ${(await r.text()).slice(0, 160)}`))));
+  return json({ sent: results.filter((x) => x === 'ok').length, failed: results.filter((x) => x !== 'ok') });
 }
 
 async function handleSpotify(request, env) {

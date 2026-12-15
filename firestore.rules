@@ -151,12 +151,20 @@ service cloud.firestore {
     match /chat/{id} {
       allow read, delete: if isMember();
       allow create: if isMember()
-        && request.resource.data.keys().hasOnly(['text', 'from', 'createdAt', 'kind', 'url', 'w', 'h', 'orig', 'dur'])
+        && request.resource.data.keys().hasOnly(['text', 'from', 'createdAt', 'kind', 'url', 'w', 'h', 'orig', 'dur', 'reply'])
         && request.resource.data.text is string && request.resource.data.text.size() <= 2000
         && ('kind' in request.resource.data || request.resource.data.text.size() > 0)
         && (!('kind' in request.resource.data) || request.resource.data.kind in ['image', 'video', 'sticker', 'audio'])
         && (!('url' in request.resource.data) || (request.resource.data.url is string && request.resource.data.url.size() < 600))
+        && (!('reply' in request.resource.data) || (request.resource.data.reply.keys().hasOnly(['id', 'from', 'text'])
+            && request.resource.data.reply.text.size() <= 160))
         && request.resource.data.from in ['Sami', 'Jiya'];
+      // Reactions: only the 'reactions' map may change, and only Sami's / Jiya's entries.
+      allow update: if isMember()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+        && request.resource.data.reactions.keys().hasOnly(['Sami', 'Jiya'])
+        && request.resource.data.reactions.get('Sami', 'x').size() <= 8
+        && request.resource.data.reactions.get('Jiya', 'x').size() <= 8;
     }
 
     match /chatmeta/{name} {

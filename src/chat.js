@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteField, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db, silentSignIn } from './firebase';
 import { MOCK, emit, fake, subs } from './memories';
 import { notifyOther } from './notify';
@@ -47,17 +47,33 @@ export function useChatActions(me, messages) {
     await addDoc(collection(db, 'chat'), { from: me, ...fields, createdAt: serverTimestamp() });
     if (Date.now() - lastNotify.current > 60000) { lastNotify.current = Date.now(); notifyOther('chat', me); }
   }, [me]);
-  const send = useCallback(async (text) => {
+  const send = useCallback(async (text, extra) => {
     const t = text.trim().slice(0, 2000);
-    if (t) await post({ text: t });
+    if (t) await post({ text: t, ...extra });
   }, [post]);
   const sendMedia = useCallback((item) => post({ text: '', ...item }), [post]);
-  const sendSticker = useCallback((id) => post({ text: id, kind: 'sticker' }), [post]);
+  const sendSticker = useCallback((id, extra) => post({ text: id, kind: 'sticker', ...extra }), [post]);
+
+  // One reaction per person per message. Passing the emoji you already used removes it.
+  const react = useCallback(async (id, emoji) => {
+    const mine = messages.find((x) => x.id === id)?.reactions?.[me];
+    const next = mine === emoji ? null : emoji;
+    if (MOCK) {
+      const m = fake.chat.find((x) => x.id === id);
+      if (!m) return;
+      m.reactions = { ...(m.reactions || {}) };
+      if (next) m.reactions[me] = next; else delete m.reactions[me];
+      return emit('chat');
+    }
+    await silentSignIn();
+    await updateDoc(doc(db, 'chat', id), { [`reactions.${me}`]: next || deleteField() });
+    if (next) notifyOther('react', me);
+  }, [me, messages]);
 
   const markRead = useCallback(async () => {
     if (!me) return;
     if (MOCK) { fake.chatmeta[me] = { seconds: Date.now() / 1000 }; return emit('chatmeta'); }
     try { await silentSignIn(); await setDoc(doc(db, 'chatmeta', me), { at: serverTimestamp() }); } catch { /* next time */ }
   }, [me]);
-  return { send, sendMedia, sendSticker, markRead };
+  return { send, sendMedia, sendSticker, react, markRead };
 }
