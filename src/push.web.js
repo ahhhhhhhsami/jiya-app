@@ -29,3 +29,7 @@ export async function enablePush(me) {
   return true;
 }
 export const refreshPush = register;
+
+// Custom notification sounds are an Android feature.
+export const loadSounds = async () => ({ hearts: 'default', calls: 'default' });
+export const saveSound = async () => {};

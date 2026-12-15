@@ -105,3 +105,6 @@ In Chat, tap the mic (shown when the text box is empty) to record, ➤ to send, 
 
 ## Chat replies and reactions
 Swipe a message right (or long-press → Reply) to reply; long-press for emoji reactions. Needs the updated `chat` rules (`reply` field and the reactions `update` rule). Push on iPhone uses data-only messages shown by `public/firebase-messaging-sw.js`.
+
+## Notification sounds (Android)
+Settings → Notification sounds. Sounds are generated WAVs in `assets/sounds`, bundled by the expo-notifications plugin. Each sound has its own channel (`hearts_<id>`, `calls_<id>`); the choice is saved in `tokens/{name}` (`hs`, `cs`) and the Worker picks the channel. The iPhone web app cannot change notification sounds.

@@ -70,6 +70,9 @@ async function handleNotify(request, env) {
   if (!t.ok) return json({ sent: 0 });
   const f = (await t.json()).fields || {};
   const msg = TEXT[kind](from);
+  // Receiver's chosen sound: each sound has its own Android channel, named <channel>_<sound>.
+  const pick = (kind === 'call' ? f.cs : f.hs)?.stringValue;
+  if (pick && /^[a-z]{2,12}$/.test(pick) && pick !== 'default') msg.channel = `${msg.channel === 'calls' ? 'calls' : 'hearts'}_${pick}`;
   const url = new URL(request.url).origin;
   const sends = [];
   if (f.android?.stringValue) {

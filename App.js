@@ -26,6 +26,7 @@ import { enablePush, pushGranted, pushSupported, refreshPush } from './src/push'
 import { km, mapsUrl, useLocations, useSharing } from './src/location';
 import { setBackground, useBackground, useMembership } from './src/memories';
 import { pickBackground } from './src/pickPhoto';
+import SoundSheet from './src/SoundSheet';
 import { C } from './src/theme';
 
 // Re-render when the app is reopened or the day changes.
@@ -112,6 +113,7 @@ export default function App() {
   const numbers = usePhones(unlocked && !!me);
   const [calling, setCalling] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [soundsOpen, setSoundsOpen] = useState(false);
   const [treatOpen, setTreatOpen] = useState(false);
   const [moodOpen, setMoodOpen] = useState(null); // null | { title }
   const treats = useTreats(unlocked && !!me);
@@ -361,11 +363,14 @@ export default function App() {
           ))}
         </View>
 
+        {me ? <SoundSheet visible={soundsOpen} me={me} onClose={() => setSoundsOpen(false)} /> : null}
+
         <Modal visible={settingsOpen} transparent animationType="slide" onRequestClose={() => setSettingsOpen(false)}>
           <Pressable style={s.sheetBack} onPress={() => setSettingsOpen(false)}>
             <Pressable style={s.sheet} onPress={() => {}}>
               <Text style={s.sheetTitle}>Settings</Text>
               <Row icon="bell" title="Notifications" sub={pushState === 'on' ? 'On' : pushState === 'blocked' ? 'Blocked · tap to try again' : pushState === 'ask' ? 'Tap to turn on' : 'Not available here'} onPress={pushState === 'ask' || pushState === 'blocked' ? turnOnPush : undefined} />
+              {Platform.OS === 'android' && me ? <Row icon="music" title="Notification sounds" sub="Pick tones for messages and calls" onPress={() => { setSettingsOpen(false); setSoundsOpen(true); }} /> : null}
               <Row icon="map-pin" title="Share my location" right={<Switch value={share.on} onValueChange={share.toggle} trackColor={{ true: C.wine }} thumbColor={share.on ? C.gold : '#888'} />} />
               <Row icon="image" title={bg ? 'Change background photo' : 'Set a background photo'} sub={bgBusy ? 'Saving…' : 'Shown softly on Home'} onPress={changeBackground} />
               <Row icon="smartphone" title={`This phone: ${me || '…'}`} sub="Tap to change" onPress={() => { setSettingsOpen(false); choose(null); }} />

@@ -105,7 +105,9 @@ service cloud.firestore {
     match /tokens/{name} {
       allow create, update: if isMember()
         && name in ['Sami', 'Jiya']
-        && request.resource.data.keys().hasOnly(['android', 'web'])
+        && request.resource.data.keys().hasOnly(['android', 'web', 'hs', 'cs'])
+        && (!('hs' in request.resource.data) || request.resource.data.hs.size() <= 12)
+        && (!('cs' in request.resource.data) || request.resource.data.cs.size() <= 12)
         && (!('android' in request.resource.data) || request.resource.data.android.size() < 500)
         && (!('web' in request.resource.data) || request.resource.data.web.size() < 500);
     }

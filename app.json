@@ -60,7 +60,24 @@
           "cameraPermission": "Video calls with your love."
         }
       ],
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/sounds/n_bell.wav",
+            "./assets/sounds/n_chime.wav",
+            "./assets/sounds/n_drop.wav",
+            "./assets/sounds/n_harp.wav",
+            "./assets/sounds/n_heartbeat.wav",
+            "./assets/sounds/n_marimba.wav",
+            "./assets/sounds/n_pop.wav",
+            "./assets/sounds/n_whistle.wav",
+            "./assets/sounds/r_classic.wav",
+            "./assets/sounds/r_love.wav",
+            "./assets/sounds/r_soft.wav"
+          ]
+        }
+      ],
       [
         "expo-audio",
         {
