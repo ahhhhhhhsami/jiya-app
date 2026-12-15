@@ -3,6 +3,8 @@ import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Modal, PanRes
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
 import { Feather } from '@expo/vector-icons';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from './firebase';
 import { MOCK } from './memories';
 import { STICKERS, audioSrc, fullUrl, pickAndUpload, stickerOf, thumbUrl, upload } from './chatMedia';
 import { posterUrl, playUrl } from './video';
@@ -255,6 +257,26 @@ function Chat({ me, chat }) {
   );
 }
 
+const inlineCache = new Map();
+// Shows a chat photo: from Cloudinary, or (url "img:<id>") from the compressed copy kept in Firestore.
+function ChatImage({ m, thumb, contain, style }) {
+  const inline = m.url.startsWith('img:');
+  const [uri, setUri] = useState(() => (inline ? inlineCache.get(m.url) || null : null));
+  useEffect(() => {
+    if (!inline || uri) return;
+    let live = true;
+    getDoc(doc(db, 'chatImg', m.url.slice(4))).then((d) => {
+      const u = d.exists() ? `data:image/jpeg;base64,${d.data().data}` : null;
+      if (u) inlineCache.set(m.url, u);
+      if (live) setUri(u);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [m.url]); // eslint-disable-line react-hooks/exhaustive-deps
+  const src = inline ? uri : m.kind === 'video' ? posterUrl(m.url) : thumb ? thumbUrl(m.url) : fullUrl(m.url, m.orig);
+  if (!src) return <View style={[style, { backgroundColor: C.surface2 }]} />;
+  return <Image source={{ uri: src }} style={style} resizeMode={contain ? 'contain' : 'cover'} />;
+}
+
 const REACTIONS = ['❤️', '😂', '😮', '😢', '🙏', '👍'];
 
 const previewOf = (m) => {
@@ -310,7 +332,7 @@ function Msg({ m, mine, me, hm, onLong, onReply, onView, onQuote }) {
   } else if (m.kind === 'image' || m.kind === 'video') {
     body = (
       <Pressable onPress={onView} onLongPress={onLong} delayLongPress={300} style={[s.media, mine ? s.mine : s.theirs]}>
-        <Image source={{ uri: m.kind === 'video' ? posterUrl(m.url) : thumbUrl(m.url) }} style={[s.mediaImg, { aspectRatio: m.w && m.h ? Math.min(Math.max(m.w / m.h, 0.6), 1.8) : 1 }]} resizeMode="cover" />
+        <ChatImage m={m} thumb style={[s.mediaImg, { aspectRatio: m.w && m.h ? Math.min(Math.max(m.w / m.h, 0.6), 1.8) : 1 }]} />
         {m.kind === 'video' && <View style={s.play}><Text style={s.playText}>▶</Text></View>}
         {m.orig && <Text style={s.origTag}>HD</Text>}
         <Text style={s.mediaTime}>{hm(m.createdAt)}</Text>
@@ -389,7 +411,7 @@ function MediaViewer({ m, onClose }) {
   return (
     <Modal animationType="fade" onRequestClose={onClose}>
       <View style={s.viewer}>
-        {m.kind === 'video' ? <Clip m={m} /> : <Image source={{ uri: fullUrl(m.url, m.orig) }} style={s.viewerImg} resizeMode="contain" />}
+        {m.kind === 'video' ? <Clip m={m} /> : <ChatImage m={m} style={s.viewerImg} contain />}
         <Pressable onPress={onClose}><Text style={s.viewerClose}>Close</Text></Pressable>
       </View>
     </Modal>
