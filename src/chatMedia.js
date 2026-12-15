@@ -1,9 +1,7 @@
 import { Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as Manipulator from 'expo-image-manipulator';
-import { addDoc, collection } from 'firebase/firestore';
 import { cloudinary } from './config';
-import { db, silentSignIn } from './firebase';
 import { MAX_VIDEO_BYTES, videosReady } from './video';
 
 const MAX_IMAGE_ORIGINAL = 10 * 1024 * 1024; // Cloudinary free plan limit per image
@@ -11,21 +9,6 @@ const MAX_IMAGE_ORIGINAL = 10 * 1024 * 1024; // Cloudinary free plan limit per i
 // Cloudinary makes smaller copies from the stored file just by changing the link.
 export const thumbUrl = (url) => url.replace('/upload/', '/upload/w_600,c_limit,q_auto,f_auto/');
 export const fullUrl = (url, orig) => (orig ? url : url.replace('/upload/', '/upload/q_auto,f_auto/'));
-
-// Fallback when Cloudinary refuses a photo: keep a compressed copy in Firestore (collection chatImg) and point at it as img:<id>.
-async function saveInline(uri, srcW, srcH) {
-  let size = 1280;
-  let out;
-  for (let q = 0.6; q >= 0.3; q -= 0.15) {
-    out = await Manipulator.manipulateAsync(uri, [{ resize: (srcH || 0) > (srcW || 0) ? { height: size } : { width: size } }], { compress: q, format: Manipulator.SaveFormat.JPEG, base64: true });
-    if (out.base64 && out.base64.length < 850000) break;
-    size = 960;
-  }
-  if (!out?.base64 || out.base64.length >= 900000) throw new Error('That photo is too big to send.');
-  await silentSignIn();
-  const d = await addDoc(collection(db, 'chatImg'), { data: out.base64 });
-  return { url: `img:${d.id}`, w: out.width, h: out.height };
-}
 
 export function upload(asset, type, onPercent) {
   return new Promise((resolve, reject) => {
@@ -86,14 +69,8 @@ export async function pickAndUpload({ original, onStatus }) {
           w = m.width;
           h = m.height;
         }
-        try {
-          const r = await upload(file, 'image', say);
-          items.push({ kind: 'image', url: r.secure_url, w: r.width || w || 0, h: r.height || h || 0, orig: keep });
-        } catch (e) {
-          if (!/format|not allowed|extension/i.test(e.message || '')) throw e;
-          const r = await saveInline(a.uri, a.width, a.height);
-          items.push({ kind: 'image', ...r, orig: false });
-        }
+        const r = await upload(file, 'image', say);
+        items.push({ kind: 'image', url: r.secure_url, w: r.width || w || 0, h: r.height || h || 0, orig: keep });
       }
     } catch (e) {
       skipped += 1;

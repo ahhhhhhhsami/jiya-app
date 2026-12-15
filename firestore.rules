@@ -167,15 +167,6 @@ service cloud.firestore {
         && request.resource.data.reactions.get('Jiya', 'x').size() <= 8;
     }
 
-    // Compressed copies of chat photos, used when Cloudinary refuses a photo.
-    match /chatImg/{id} {
-      allow read, delete: if isMember();
-      allow create: if isMember()
-        && request.resource.data.keys().hasOnly(['data'])
-        && request.resource.data.data is string
-        && request.resource.data.data.size() < 900000;
-    }
-
     match /chatmeta/{name} {
       allow read: if isMember();
       allow create, update: if isMember()
